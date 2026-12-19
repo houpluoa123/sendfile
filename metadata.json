@@ -1,0 +1,8 @@
+{
+  "name": "SendFile",
+  "description": "Zero-Storage Stream Relay for direct end-to-end encrypted file and text transfer via WebSocket with 12-digit codes and QR sharing.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

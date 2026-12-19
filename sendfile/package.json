@@ -1,0 +1,18 @@
+{
+  "name": "sendfile",
+  "version": "1.0.0",
+  "description": "Zero-Storage Stream Relay for direct end-to-end encrypted file and text transfer via WebSocket",
+  "license": "MIT",
+  "type": "module",
+  "main": "server/server.js",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "start": "node server/server.js",
+    "dev": "node --watch server/server.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

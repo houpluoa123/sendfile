@@ -1,0 +1,1298 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SendFile</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --surface: #111827;
+      --surface-muted: #0f1624;
+      --border: #1f2937;
+      --border-strong: #334155;
+      --ink: #f8fafc;
+      --ink-muted: #94a3b8;
+      --accent: #0d9488;
+      --accent-hover: #14b8a6;
+      --danger: #f87171;
+      --success: #4ade80;
+      --radius: 14px;
+      --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      --font-mono: ui-monospace, "JetBrains Mono", SFMono-Regular, Menlo, monospace;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      line-height: 1.5;
+      display: flex;
+      flex-direction: column;
+      -webkit-font-smoothing: antialiased;
+    }
+    header {
+      border-bottom: 1px solid rgba(31, 41, 55, 0.85);
+    }
+    .wrap {
+      max-width: 680px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 0 16px;
+    }
+    .topbar {
+      height: 56px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand {
+      font-weight: 700;
+      font-size: 1.1rem;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+    }
+    .lang-btn {
+      min-height: 38px;
+      min-width: 42px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: transparent;
+      color: var(--ink);
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .lang-btn:hover { background: #1e293b; }
+    main {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 28px 16px;
+    }
+    .panel {
+      width: 100%;
+      max-width: 648px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-muted);
+    }
+    .tab-btn {
+      min-height: 52px;
+      padding: 12px 16px;
+      border: 0;
+      border-bottom: 2px solid transparent;
+      background: transparent;
+      color: var(--ink-muted);
+      font-weight: 600;
+      font-size: 0.92rem;
+      cursor: pointer;
+    }
+    .tab-btn[aria-selected="true"] {
+      background: var(--surface);
+      color: var(--accent-hover);
+      border-bottom-color: var(--accent-hover);
+    }
+    .panel-body { padding: 24px; }
+    @media (max-width: 520px) { .panel-body { padding: 18px; } }
+
+    .segmented {
+      display: inline-flex;
+      gap: 4px;
+      padding: 4px;
+      background: #1e293b;
+      border-radius: 10px;
+      margin-bottom: 20px;
+    }
+    .seg-btn {
+      min-height: 38px;
+      border: 0;
+      background: transparent;
+      color: var(--ink-muted);
+      padding: 6px 14px;
+      border-radius: 7px;
+      font-weight: 600;
+      font-size: 0.86rem;
+      cursor: pointer;
+    }
+    .seg-btn.active { background: var(--surface); color: var(--ink); }
+
+    .dropzone {
+      border: 1px dashed var(--border-strong);
+      border-radius: 12px;
+      padding: 24px 18px;
+      background: rgba(15, 22, 36, 0.7);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .dropzone.drag { border-color: var(--accent-hover); background: rgba(13, 148, 136, 0.08); }
+
+    textarea, input[type="text"], input[type="password"] {
+      width: 100%;
+      min-height: 46px;
+      padding: 11px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-mono);
+      font-size: 0.94rem;
+    }
+    textarea { min-height: 120px; resize: vertical; }
+    textarea:focus, input:focus { outline: 2px solid var(--accent-hover); outline-offset: 1px; }
+
+    .code-input {
+      font-size: 1.5rem !important;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      max-width: 340px;
+      font-variant-numeric: tabular-nums;
+    }
+    .code-display {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: clamp(1.6rem, 5vw, 2.2rem);
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      user-select: all;
+      margin: 6px 0 10px;
+    }
+
+    .btn-primary {
+      min-height: 44px;
+      background: var(--accent);
+      color: #ffffff;
+      border: 0;
+      border-radius: 10px;
+      padding: 10px 20px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      white-space: nowrap;
+    }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    .btn-secondary {
+      min-height: 44px;
+      background: transparent;
+      color: var(--ink);
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      padding: 10px 16px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn-secondary:hover { background: #1e293b; }
+
+    .row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .wait-grid {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 24px;
+      align-items: center;
+      padding: 20px 0;
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      margin: 18px 0;
+    }
+    @media (max-width: 580px) { .wait-grid { grid-template-columns: 1fr; } }
+
+    .qr-wrap {
+      background: #ffffff;
+      border-radius: 12px;
+      padding: 8px;
+      width: 176px;
+      height: 176px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .meta-line {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 0.78rem;
+      color: var(--ink-muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .progress-track {
+      height: 10px;
+      width: 100%;
+      background: #1e293b;
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 16px 0 8px;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 100%;
+      background: var(--accent-hover);
+      transform-origin: left;
+      transform: scaleX(0);
+      transition: transform 140ms ease-out;
+    }
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      padding: 16px 0;
+      margin: 18px 0;
+    }
+    @media (max-width: 500px) { .metrics { grid-template-columns: 1fr; } }
+    .metric-label { font-size: 0.76rem; color: var(--ink-muted); }
+    .metric-val { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 1.05rem; font-weight: 700; margin-top: 4px; }
+
+    .check-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      margin-top: 20px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      cursor: pointer;
+    }
+    .check-row input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--accent); cursor: pointer; }
+    .alert-err { color: var(--danger); font-size: 0.88rem; font-weight: 600; margin-top: 10px; }
+    .alert-ok { color: var(--success); font-size: 1.05rem; font-weight: 700; }
+    .output-pre {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      max-height: 260px;
+      overflow: auto;
+      font-family: var(--font-mono);
+      font-size: 0.86rem;
+      white-space: pre-wrap;
+      word-break: break-word;
+      margin: 14px 0;
+    }
+    .hidden { display: none !important; }
+    footer {
+      padding: 18px 16px;
+      text-align: center;
+      font-size: 0.76rem;
+      color: #64748b;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap topbar">
+      <span class="brand">SendFile</span>
+      <button type="button" id="langBtn" class="lang-btn" aria-label="Switch language">EN</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="panel">
+      <div class="tabs" role="tablist">
+        <button type="button" class="tab-btn" id="tabSend" role="tab" aria-selected="true">Gửi</button>
+        <button type="button" class="tab-btn" id="tabReceive" role="tab" aria-selected="false">Nhận</button>
+      </div>
+
+      <div class="panel-body">
+        <!-- SEND COMPOSE -->
+        <div id="sendCompose">
+          <div class="segmented" role="tablist">
+            <button type="button" id="kindFileBtn" class="seg-btn active" role="tab" aria-selected="true">Tệp tin</button>
+            <button type="button" id="kindTextBtn" class="seg-btn" role="tab" aria-selected="false">Văn bản</button>
+          </div>
+
+          <div id="fileZone" class="dropzone">
+            <div style="min-width:0">
+              <div id="fileZoneTitle" style="font-weight:600;font-size:0.95rem">Kéo thả tệp vào đây hoặc chọn từ máy</div>
+              <div id="fileZoneMeta" class="meta-line" style="margin-top:4px">Giữ nguyên dung lượng gốc · 64 KB mỗi mảnh</div>
+            </div>
+            <input type="file" id="fileInput" class="hidden" aria-hidden="true" tabindex="-1" />
+            <button type="button" id="chooseFileBtn" class="btn-secondary">Chọn tệp</button>
+          </div>
+
+          <div id="textZone" class="hidden">
+            <label for="textInput" id="textInputLabel" style="display:block;font-size:0.86rem;font-weight:600;margin-bottom:6px">Nội dung văn bản</label>
+            <textarea id="textInput" placeholder="Dán văn bản hoặc liên kết cần gửi..."></textarea>
+          </div>
+
+          <label class="check-row">
+            <input type="checkbox" id="usePasswordCheck" />
+            <span>
+              <strong id="pwToggleTitle" style="display:block;font-size:0.9rem">Đặt mật khẩu (Mã hóa đầu-cuối)</strong>
+              <span id="pwToggleHint" style="font-size:0.78rem;color:var(--ink-muted)">Mã hóa AES-256-GCM + PBKDF2 ngay trên trình duyệt trước khi gửi.</span>
+            </span>
+          </label>
+
+          <div id="pwWrap" class="hidden" style="margin-top:12px;max-width:360px">
+            <input type="password" id="sendPassword" placeholder="Nhập mật khẩu..." autocomplete="new-password" />
+          </div>
+
+          <div id="sendValidationErr" class="alert-err hidden" role="alert"></div>
+
+          <div style="margin-top:20px;display:flex;justify-content:flex-end">
+            <button type="button" id="createTransferBtn" class="btn-primary">Tạo mã 12 số &amp; QR</button>
+          </div>
+        </div>
+
+        <!-- SEND WAITING -->
+        <div id="sendWaiting" class="hidden">
+          <div style="font-weight:700;font-size:1.1rem" id="waitTitle">Chờ thiết bị nhận kết nối</div>
+          <div style="font-size:0.86rem;color:var(--ink-muted)" id="waitSub">Giữ tab này mở cho đến khi truyền xong.</div>
+          <div class="wait-grid">
+            <div>
+              <div style="font-size:0.78rem;color:var(--ink-muted)" id="waitCodeLabel">Mã 12 chữ số</div>
+              <div id="generatedCodeText" class="code-display">0000-0000-0000</div>
+              <div id="waitMetaLine" class="meta-line"></div>
+              <div class="row" style="margin-top:16px">
+                <button type="button" id="copyCodeBtn" class="btn-primary">Chép mã</button>
+                <button type="button" id="copyLinkBtn" class="btn-secondary">Chép link</button>
+              </div>
+            </div>
+            <div style="display:flex;flex-direction:column;align-items:center;gap:8px">
+              <div id="qrBox" class="qr-wrap" aria-label="QR Code"></div>
+              <div style="font-size:0.75rem;color:var(--ink-muted);text-align:center" id="qrCaption">Quét QR để tự điền mã</div>
+            </div>
+          </div>
+          <div style="display:flex;justify-content:flex-end">
+            <button type="button" id="cancelSendBtn" class="btn-secondary">Hủy</button>
+          </div>
+        </div>
+
+        <!-- RECEIVE ENTRY -->
+        <div id="receiveEntry" class="hidden">
+          <div style="font-weight:700;font-size:1.1rem" id="recvTitle">Nhập mã 12 chữ số</div>
+          <p style="font-size:0.86rem;color:var(--ink-muted);margin:4px 0 16px" id="recvSub">Nhập mã từ thiết bị gửi hoặc quét mã QR.</p>
+          <input type="text" id="receiveCodeInput" class="code-input" inputmode="numeric" maxlength="14" placeholder="0000-0000-0000" aria-label="12-digit code" />
+          <div id="recvValidationErr" class="alert-err hidden" role="alert"></div>
+          <div style="margin-top:16px">
+            <button type="button" id="connectBtn" class="btn-primary">Nhận dữ liệu</button>
+          </div>
+        </div>
+
+        <!-- RECEIVE PASSWORD UNLOCK -->
+        <div id="receiveUnlock" class="hidden">
+          <div style="font-weight:700;font-size:1.1rem" id="unlockTitle">Nhập mật khẩu để giải mã</div>
+          <p style="font-size:0.84rem;color:var(--ink-muted);margin:4px 0 14px" id="unlockMeta"></p>
+          <input type="password" id="unlockPasswordInput" style="max-width:360px" placeholder="Nhập mật khẩu..." />
+          <div id="unlockErr" class="alert-err hidden" role="alert"></div>
+          <div class="row" style="margin-top:16px">
+            <button type="button" id="unlockSubmitBtn" class="btn-primary">Giải mã &amp; Nhận</button>
+            <button type="button" id="cancelUnlockBtn" class="btn-secondary">Hủy</button>
+          </div>
+        </div>
+
+        <!-- STREAMING PROGRESS -->
+        <div id="streamingView" class="hidden">
+          <div style="font-weight:700;font-size:1.05rem" id="streamHeading">Đang truyền...</div>
+          <div id="streamFileName" style="font-size:0.84rem;color:var(--ink-muted);margin-top:2px"></div>
+          <div class="progress-track"><div id="progressFill" class="progress-fill"></div></div>
+          <div class="meta-line" style="justify-content:space-between">
+            <span id="progressBytesText">0 B / 0 B</span>
+            <strong id="progressPctText" style="color:var(--ink)">0%</strong>
+          </div>
+          <div class="metrics">
+            <div><div class="metric-label" id="lblSpeed">Tốc độ</div><div id="metricSpeed" class="metric-val">0.00 MB/s</div></div>
+            <div><div class="metric-label" id="lblTransferred">Đã truyền</div><div id="metricBytes" class="metric-val">0 B</div></div>
+            <div><div class="metric-label" id="lblChunks">Mảnh 64 KB</div><div id="metricChunks" class="metric-val">0 / 0</div></div>
+          </div>
+          <div style="display:flex;justify-content:flex-end">
+            <button type="button" id="cancelStreamBtn" class="btn-secondary">Hủy</button>
+          </div>
+        </div>
+
+        <!-- COMPLETE -->
+        <div id="completeView" class="hidden">
+          <div class="alert-ok" id="completeTitle">Đã nhận xong</div>
+          <p id="completeSub" style="font-size:0.86rem;color:var(--ink-muted);margin:6px 0 14px"></p>
+          <pre id="receivedTextBox" class="output-pre hidden"></pre>
+          <div class="row" style="margin-top:14px">
+            <a id="downloadFileLink" class="btn-primary hidden" download>Tải về</a>
+            <button type="button" id="copyReceivedTextBtn" class="btn-primary hidden">Copy</button>
+            <button type="button" id="newTransferBtn" class="btn-secondary">Phiên mới</button>
+          </div>
+        </div>
+
+        <!-- ERROR -->
+        <div id="errorView" class="hidden">
+          <div class="alert-err" id="errorMsg" style="font-size:0.95rem;margin:0 0 16px"></div>
+          <button type="button" id="retryBtn" class="btn-secondary">Thử lại</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>MIT License</footer>
+
+  <script>
+    (() => {
+      // Optional custom relay WebSocket endpoint (leave empty to use current host /ws)
+      const WS_URL = '';
+      const CHUNK_SIZE = 64 * 1024;
+      const ACK_WINDOW = 8;
+      const PBKDF2_ITERS = 210000;
+      const VERIFIER_SENTINEL = 'SENDFILE-E2EE-AES256GCM-V1';
+
+      const COPY = {
+        vi: {
+          tabSend: 'Gửi', tabReceive: 'Nhận', kindFile: 'Tệp tin', kindText: 'Văn bản',
+          dropTitle: 'Kéo thả tệp vào đây hoặc chọn từ máy', dropMeta: 'Giữ nguyên dung lượng gốc · 64 KB mỗi mảnh',
+          chooseFile: 'Chọn tệp', changeFile: 'Đổi tệp', textLabel: 'Nội dung văn bản',
+          textPh: 'Dán văn bản hoặc liên kết cần gửi...', pwTitle: 'Đặt mật khẩu (Mã hóa đầu-cuối)',
+          pwHint: 'Mã hóa AES-256-GCM + PBKDF2 ngay trên trình duyệt trước khi gửi.', pwPh: 'Nhập mật khẩu...',
+          createBtn: 'Tạo mã 12 số & QR', waitTitle: 'Chờ thiết bị nhận kết nối',
+          waitSub: 'Giữ tab này mở cho đến khi truyền xong.', waitCode: 'Mã 12 chữ số',
+          copyCode: 'Chép mã', copyLink: 'Chép link', copied: 'Đã chép', qrCap: 'Quét QR để tự điền mã',
+          cancel: 'Hủy', recvTitle: 'Nhập mã 12 chữ số', recvSub: 'Nhập mã từ thiết bị gửi hoặc quét mã QR.',
+          connectBtn: 'Nhận dữ liệu', unlockTitle: 'Nhập mật khẩu để giải mã', unlockBtn: 'Giải mã & Nhận',
+          sending: 'Đang gửi', receiving: 'Đang nhận', speed: 'Tốc độ', transferred: 'Đã truyền',
+          chunks: 'Mảnh 64 KB', sendDone: 'Đã gửi xong', sendDoneSub: 'Phiên truyền và mã 12 chữ số đã tự hủy.',
+          recvDone: 'Đã nhận xong', recvDoneSub: 'Phiên truyền đã tự hủy.', download: 'Tải về',
+          savedHint: 'Đã bắt đầu tải về và giải phóng bộ nhớ tạm.', copyText: 'Copy', newBtn: 'Phiên mới',
+          retry: 'Thử lại', errFile: 'Vui lòng chọn một tệp tin.', errText: 'Vui lòng nhập nội dung văn bản.',
+          errPwLen: 'Mật khẩu cần ít nhất 4 ký tự.', errCode: 'Vui lòng nhập đủ 12 chữ số.',
+          errWrongPw: 'Mật khẩu không đúng. Vui lòng thử lại.',
+          errNotFound: 'Chưa tìm thấy mã này. Hãy kiểm tra lại mã hoặc chờ máy gửi sẵn sàng rồi thử lại.',
+          errBusy: 'Mã này đã có thiết bị khác đang kết nối.',
+          errExpired: 'Phiên truyền đã hết hạn chờ và tự hủy.',
+          errRate: 'Thao tác quá nhanh. Vui lòng đợi một lát rồi thử lại.',
+          errPeer: 'Thiết bị còn lại đã ngắt kết nối. Phiên đã tự hủy.',
+          errWs: 'Không kết nối được tới máy chủ WebSocket.',
+          errDecrypt: 'Giải mã hoặc xác thực toàn vẹn dữ liệu thất bại.',
+        },
+        en: {
+          tabSend: 'Send', tabReceive: 'Receive', kindFile: 'File', kindText: 'Text',
+          dropTitle: 'Drop a file here or browse', dropMeta: 'Original quality · 64 KB chunks',
+          chooseFile: 'Choose File', changeFile: 'Change File', textLabel: 'Text content',
+          textPh: 'Paste text or links to send...', pwTitle: 'Password protect (Client-side E2EE)',
+          pwHint: 'Encrypted with AES-256-GCM + PBKDF2 in your browser before sending.', pwPh: 'Enter password...',
+          createBtn: 'Generate Code & QR', waitTitle: 'Waiting for receiver',
+          waitSub: 'Keep this tab open until the transfer finishes.', waitCode: '12-Digit Code',
+          copyCode: 'Copy Code', copyLink: 'Copy Link', copied: 'Copied', qrCap: 'Scan QR to pre-fill code',
+          cancel: 'Cancel', recvTitle: 'Enter 12-digit code', recvSub: 'Type the code from the sender or scan the QR code.',
+          connectBtn: 'Receive', unlockTitle: 'Enter password to decrypt', unlockBtn: 'Decrypt & Receive',
+          sending: 'Sending', receiving: 'Receiving', speed: 'Speed', transferred: 'Transferred',
+          chunks: '64 KB Chunks', sendDone: 'Transfer complete', sendDoneSub: 'The session and 12-digit code have been destroyed.',
+          recvDone: 'Transfer received', recvDoneSub: 'The relay session has been destroyed.', download: 'Download',
+          savedHint: 'Download started and temporary Blob memory released.', copyText: 'Copy', newBtn: 'New Transfer',
+          retry: 'Try Again', errFile: 'Please choose a file first.', errText: 'Please enter some text first.',
+          errPwLen: 'Password must be at least 4 characters.', errCode: 'Please enter all 12 digits.',
+          errWrongPw: 'Incorrect password. Please try again.',
+          errNotFound: 'Code not found yet. Check the code or wait for the sender to be ready, then retry.',
+          errBusy: 'Another receiver is already connected to this code.',
+          errExpired: 'This transfer session timed out and was cleared.',
+          errRate: 'Too many requests. Please wait a moment and try again.',
+          errPeer: 'The other device disconnected. Session cleared.',
+          errWs: 'Could not connect to the WebSocket relay server.',
+          errDecrypt: 'Chunk decryption or integrity verification failed.',
+        },
+      };
+
+      let lang = 'vi';
+      const tr = () => COPY[lang];
+
+      // ---------- Built-in Zero-CDN ISO/IEC 18004 QR Code Generator (Byte Mode, EC Level M, V1-V10) ----------
+      const QR_SPECS = [
+        { v: 1, tot: 26, ec: 10, b: [[1, 16]], a: [] },
+        { v: 2, tot: 44, ec: 16, b: [[1, 28]], a: [6, 18] },
+        { v: 3, tot: 70, ec: 26, b: [[1, 44]], a: [6, 22] },
+        { v: 4, tot: 100, ec: 18, b: [[2, 32]], a: [6, 26] },
+        { v: 5, tot: 134, ec: 24, b: [[2, 43]], a: [6, 30] },
+        { v: 6, tot: 172, ec: 16, b: [[4, 27]], a: [6, 34] },
+        { v: 7, tot: 196, ec: 18, b: [[4, 31]], a: [6, 22, 38] },
+        { v: 8, tot: 242, ec: 22, b: [[2, 38], [2, 39]], a: [6, 24, 42] },
+        { v: 9, tot: 292, ec: 22, b: [[3, 36], [2, 37]], a: [6, 26, 46] },
+        { v: 10, tot: 346, ec: 26, b: [[4, 43], [1, 44]], a: [6, 28, 50] },
+      ];
+      const GF_EXP = new Uint8Array(512);
+      const GF_LOG = new Uint8Array(256);
+      for (let x = 1, i = 0; i < 255; i++) {
+        GF_EXP[i] = x; GF_LOG[x] = i;
+        x <<= 1; if (x & 0x100) x ^= 0x11d;
+      }
+      for (let i = 255; i < 512; i++) GF_EXP[i] = GF_EXP[i - 255];
+      const gfMul = (a, b) => (a && b ? GF_EXP[GF_LOG[a] + GF_LOG[b]] : 0);
+
+      function rsRem(data, ecLen) {
+        let poly = new Uint8Array([1]);
+        for (let i = 0; i < ecLen; i++) {
+          const next = new Uint8Array(poly.length + 1);
+          const f = GF_EXP[i];
+          for (let j = 0; j < poly.length; j++) { next[j] ^= poly[j]; next[j + 1] ^= gfMul(poly[j], f); }
+          poly = next;
+        }
+        const rem = new Uint8Array(ecLen);
+        for (let i = 0; i < data.length; i++) {
+          const factor = data[i] ^ rem[0];
+          for (let j = 0; j < ecLen - 1; j++) rem[j] = rem[j + 1] ^ gfMul(poly[j + 1], factor);
+          rem[ecLen - 1] = gfMul(poly[ecLen], factor);
+        }
+        return rem;
+      }
+
+      function renderQrSvgElement(text) {
+        const utf8 = new TextEncoder().encode(text);
+        const spec = QR_SPECS.find((s) => 4 + (s.v <= 9 ? 8 : 16) + utf8.length * 8 <= s.b.reduce((acc, [c, d]) => acc + c * d, 0) * 8);
+        if (!spec) throw new Error('URL too long for QR code');
+
+        const capBytes = spec.b.reduce((acc, [c, d]) => acc + c * d, 0);
+        const bits = [];
+        const push = (val, len) => { for (let i = len - 1; i >= 0; i--) bits.push((val >>> i) & 1); };
+        push(4, 4);
+        push(utf8.length, spec.v <= 9 ? 8 : 16);
+        utf8.forEach((b) => push(b, 8));
+        for (let i = 0; i < Math.min(4, capBytes * 8 - bits.length); i++) bits.push(0);
+        while (bits.length % 8) bits.push(0);
+
+        const data = new Uint8Array(capBytes);
+        let idx = 0;
+        for (let i = 0; i < bits.length; i += 8) {
+          let byte = 0;
+          for (let b = 0; b < 8; b++) byte = (byte << 1) | bits[i + b];
+          data[idx++] = byte;
+        }
+        const pads = [0xec, 0x11];
+        for (let p = 0; idx < capBytes; p++) data[idx++] = pads[p & 1];
+
+        const dBlocks = [], eBlocks = [];
+        let off = 0;
+        for (const [cnt, dLen] of spec.b) {
+          for (let c = 0; c < cnt; c++) {
+            const sl = data.subarray(off, off + dLen); off += dLen;
+            dBlocks.push(sl); eBlocks.push(rsRem(sl, spec.ec));
+          }
+        }
+        const cw = new Uint8Array(spec.tot);
+        let cwIdx = 0;
+        const maxD = Math.max(...dBlocks.map((b) => b.length));
+        for (let col = 0; col < maxD; col++) for (const b of dBlocks) if (col < b.length) cw[cwIdx++] = b[col];
+        for (let col = 0; col < spec.ec; col++) for (const e of eBlocks) cw[cwIdx++] = e[col];
+
+        const n = 17 + 4 * spec.v;
+        const isF = Array.from({ length: n }, () => Array(n).fill(false));
+        const base = Array.from({ length: n }, () => Array(n).fill(false));
+        const setF = (r, c, v) => { if (r >= 0 && r < n && c >= 0 && c < n) { base[r][c] = v; isF[r][c] = true; } };
+
+        const finder = (tr, tc) => {
+          for (let dr = -1; dr <= 7; dr++) for (let dc = -1; dc <= 7; dc++) {
+            const r = tr + dr, c = tc + dc;
+            if (r < 0 || r >= n || c < 0 || c >= n) continue;
+            const inO = dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6;
+            const onB = dr === 0 || dr === 6 || dc === 0 || dc === 6;
+            const inC = dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4;
+            setF(r, c, inO && (onB || inC));
+          }
+        };
+        finder(0, 0); finder(0, n - 7); finder(n - 7, 0);
+        for (let i = 8; i < n - 8; i++) { setF(6, i, i % 2 === 0); setF(i, 6, i % 2 === 0); }
+        for (const cr of spec.a) for (const cc of spec.a) {
+          if ((cr <= 8 && cc <= 8) || (cr <= 8 && cc >= n - 9) || (cr >= n - 9 && cc <= 8)) continue;
+          for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) setF(cr + dr, cc + dc, Math.max(Math.abs(dr), Math.abs(dc)) !== 1);
+        }
+        for (let i = 0; i <= 8; i++) if (i !== 6) { setF(8, i, false); setF(i, 8, false); }
+        for (let i = 0; i < 8; i++) setF(8, n - 1 - i, false);
+        for (let i = 0; i < 7; i++) setF(n - 1 - i, 8, false);
+        setF(n - 8, 8, true);
+
+        if (spec.v >= 7) {
+          let rem = spec.v << 12;
+          for (let i = 17; i >= 12; i--) if ((rem >>> i) & 1) rem ^= 0x1f25 << (i - 12);
+          const vb = (spec.v << 12) | rem;
+          for (let i = 0; i < 18; i++) {
+            const bit = ((vb >>> i) & 1) === 1;
+            const a = Math.floor(i / 3), b = n - 11 + (i % 3);
+            setF(a, b, bit); setF(b, a, bit);
+          }
+        }
+
+        let bIdx = 0, up = true;
+        for (let right = n - 1; right >= 1; right -= 2) {
+          if (right === 6) right = 5;
+          for (let step = 0; step < n; step++) {
+            const r = up ? n - 1 - step : step;
+            for (let dx = 0; dx < 2; dx++) {
+              const c = right - dx;
+              if (!isF[r][c]) {
+                let bit = false;
+                if (bIdx < cw.length * 8) { bit = ((cw[bIdx >>> 3] >>> (7 - (bIdx & 7))) & 1) === 1; bIdx++; }
+                base[r][c] = bit;
+              }
+            }
+          }
+          up = !up;
+        }
+
+        const mask = 0;
+        const grid = base.map((row) => row.slice());
+        for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (!isF[r][c] && (r + c) % 2 === 0) grid[r][c] = !grid[r][c];
+        let rem = ((0 << 3) | mask) << 10;
+        for (let i = 14; i >= 10; i--) if ((rem >>> i) & 1) rem ^= 0x537 << (i - 10);
+        const fmt = ((((0 << 3) | mask) << 10) | rem) ^ 0x5412;
+        const fb = (i) => ((fmt >>> i) & 1) === 1;
+        for (let i = 0; i <= 5; i++) grid[i][8] = fb(i);
+        grid[7][8] = fb(6); grid[8][8] = fb(7); grid[8][7] = fb(8);
+        for (let i = 9; i <= 14; i++) grid[8][14 - i] = fb(i);
+        for (let i = 0; i < 8; i++) grid[8][n - 1 - i] = fb(i);
+        for (let i = 0; i < 7; i++) grid[n - 1 - i][8] = fb(14 - i);
+
+        const qz = 4, vb = n + qz * 2, parts = [];
+        for (let r = 0; r < n; r++) {
+          let c = 0;
+          while (c < n) {
+            if (!grid[r][c]) { c++; continue; }
+            const s = c; while (c < n && grid[r][c]) c++;
+            parts.push(`M${s + qz} ${r + qz}h${c - s}v1h-${c - s}z`);
+          }
+        }
+        const ns = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(ns, 'svg');
+        svg.setAttribute('viewBox', `0 0 ${vb} ${vb}`);
+        svg.setAttribute('width', '100%'); svg.setAttribute('height', '100%');
+        svg.setAttribute('shape-rendering', 'crispEdges');
+        const bg = document.createElementNS(ns, 'rect');
+        bg.setAttribute('width', String(vb)); bg.setAttribute('height', String(vb)); bg.setAttribute('fill', '#ffffff');
+        const path = document.createElementNS(ns, 'path');
+        path.setAttribute('d', parts.join('')); path.setAttribute('fill', '#0f172a');
+        svg.appendChild(bg); svg.appendChild(path);
+        return svg;
+      }
+
+      // ---------- Helpers & Web Crypto E2EE ----------
+      const $ = (id) => document.getElementById(id);
+      const parseCode = (s) => String(s || '').replace(/\D/g, '').slice(0, 12);
+      const fmtCode = (s) => parseCode(s).replace(/(\d{4})(?=\d)/g, '$1-');
+      const fmtBytes = (b) => {
+        if (!b || b <= 0) return '0 B';
+        const u = ['B', 'KB', 'MB', 'GB'];
+        const i = Math.min(Math.floor(Math.log(b) / Math.log(1024)), u.length - 1);
+        return `${i === 0 ? b : (b / 1024 ** i).toFixed(2)} ${u[i]}`;
+      };
+      const fmtSpeed = (bps) => (bps < 1024 * 1024 ? `${(bps / 1024).toFixed(1)} KB/s` : `${(bps / 1024 ** 2).toFixed(2)} MB/s`);
+      const sanitizeName = (n) => String(n || 'download.bin').replace(/[\u0000-\u001f\u007f\\/:"*?<>|]/g, '_').replace(/^\.+/, '').slice(0, 200) || 'download.bin';
+      const toB64 = (u8) => { let s = ''; for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]); return btoa(s); };
+      const fromB64 = (b64) => { const s = atob(b64); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
+
+      function generateCode12() {
+        const out = [], buf = new Uint8Array(32);
+        while (out.length < 12) {
+          crypto.getRandomValues(buf);
+          for (let i = 0; i < buf.length && out.length < 12; i++) if (buf[i] < 250) out.push(buf[i] % 10);
+        }
+        return out.join('');
+      }
+
+      function aadBytes(index) {
+        const b = new Uint8Array(4);
+        new DataView(b.buffer).setUint32(0, index >>> 0, false);
+        return b;
+      }
+
+      async function deriveKey(password, salt, iterations = PBKDF2_ITERS) {
+        const mat = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
+        return crypto.subtle.deriveKey(
+          { name: 'PBKDF2', salt, iterations, hash: 'SHA-256' },
+          mat,
+          { name: 'AES-GCM', length: 256 },
+          false,
+          ['encrypt', 'decrypt']
+        );
+      }
+
+      async function createE2EE(password) {
+        const salt = crypto.getRandomValues(new Uint8Array(16));
+        const key = await deriveKey(password, salt, PBKDF2_ITERS);
+        const verifyIv = crypto.getRandomValues(new Uint8Array(12));
+        const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: verifyIv }, key, new TextEncoder().encode(VERIFIER_SENTINEL));
+        return {
+          key,
+          handshake: { salt: toB64(salt), iterations: PBKDF2_ITERS, verifyIv: toB64(verifyIv), verifier: toB64(new Uint8Array(ct)) },
+        };
+      }
+
+      async function unlockE2EE(password, hs) {
+        try {
+          const key = await deriveKey(password, fromB64(hs.salt), hs.iterations);
+          const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromB64(hs.verifyIv) }, key, fromB64(hs.verifier));
+          return new TextDecoder().decode(pt) === VERIFIER_SENTINEL ? key : null;
+        } catch {
+          return null;
+        }
+      }
+
+      async function encryptChunk(key, index, raw) {
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: aadBytes(index) }, key, raw));
+        const out = new Uint8Array(12 + ct.byteLength);
+        out.set(iv, 0); out.set(ct, 12);
+        return out;
+      }
+
+      async function decryptChunk(key, index, payload) {
+        const iv = payload.subarray(0, 12);
+        const ct = payload.subarray(12);
+        return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: aadBytes(index) }, key, ct));
+      }
+
+      function packFrame(index, payload) {
+        const f = new Uint8Array(4 + payload.byteLength);
+        new DataView(f.buffer).setUint32(0, index >>> 0, false);
+        f.set(payload, 4);
+        return f;
+      }
+
+      function unpackFrame(buf) {
+        const u = new Uint8Array(buf);
+        const index = new DataView(u.buffer, u.byteOffset, u.byteLength).getUint32(0, false);
+        return { index, payload: u.subarray(4) };
+      }
+
+      function wsUrlForCode(code) {
+        const qp = new URLSearchParams(window.location.search);
+        const custom = qp.get('relay') || WS_URL;
+        if (custom && /^wss?:\/\//i.test(custom)) {
+          const u = new URL(custom);
+          if (code) u.searchParams.set('code', code);
+          return u.toString();
+        }
+        if (location.protocol === 'file:') {
+          return `ws://localhost:3000/ws${code ? '?code=' + code : ''}`;
+        }
+        const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+        return `${proto}//${location.host}/ws${code ? '?code=' + code : ''}`;
+      }
+
+      function mapError(code, fallback) {
+        const t = tr();
+        if (code === 'SESSION_NOT_FOUND') return t.errNotFound;
+        if (code === 'SESSION_BUSY') return t.errBusy;
+        if (code === 'SESSION_EXPIRED') return t.errExpired;
+        if (code === 'RATE_LIMITED') return t.errRate;
+        return fallback || t.errWs;
+      }
+
+      // ---------- UI State & Flow ----------
+      let mode = 'send';
+      let sendKind = 'file';
+      let selectedFile = null;
+      let activeWS = null;
+      let currentCode = '';
+      let currentDownloadUrl = null;
+      let recvMeta = null;
+      let recvKey = null;
+      let recvChunks = [];
+      let recvExpected = 0;
+      let recvBytes = 0;
+      let recvEof = false;
+      let recvChain = Promise.resolve();
+      let speedSamples = [];
+
+      const recordSpeed = (bytes) => {
+        const now = performance.now();
+        speedSamples.push({ t: now, b: bytes });
+        while (speedSamples.length > 1 && speedSamples[0].t < now - 2000) speedSamples.shift();
+        const sum = speedSamples.reduce((a, x) => a + x.b, 0);
+        return (sum * 1000) / Math.max(now - speedSamples[0].t, 120);
+      };
+
+      const views = ['sendCompose', 'sendWaiting', 'receiveEntry', 'receiveUnlock', 'streamingView', 'completeView', 'errorView'];
+      const showView = (id) => views.forEach((v) => $(v).classList.toggle('hidden', v !== id));
+
+      function revokeDownloadUrl() {
+        if (currentDownloadUrl) {
+          URL.revokeObjectURL(currentDownloadUrl);
+          currentDownloadUrl = null;
+        }
+      }
+
+      function applyLocale() {
+        const t = tr();
+        document.documentElement.lang = lang;
+        $('langBtn').textContent = lang === 'vi' ? 'EN' : 'VI';
+        $('tabSend').textContent = t.tabSend;
+        $('tabReceive').textContent = t.tabReceive;
+        $('kindFileBtn').textContent = t.kindFile;
+        $('kindTextBtn').textContent = t.kindText;
+        if (!selectedFile) {
+          $('fileZoneTitle').textContent = t.dropTitle;
+          $('fileZoneMeta').textContent = t.dropMeta;
+        }
+        $('chooseFileBtn').textContent = selectedFile ? t.changeFile : t.chooseFile;
+        $('textInputLabel').textContent = t.textLabel;
+        $('textInput').placeholder = t.textPh;
+        $('pwToggleTitle').textContent = t.pwTitle;
+        $('pwToggleHint').textContent = t.pwHint;
+        $('sendPassword').placeholder = t.pwPh;
+        $('createTransferBtn').textContent = t.createBtn;
+        $('waitTitle').textContent = t.waitTitle;
+        $('waitSub').textContent = t.waitSub;
+        $('waitCodeLabel').textContent = t.waitCode;
+        $('copyCodeBtn').textContent = t.copyCode;
+        $('copyLinkBtn').textContent = t.copyLink;
+        $('qrCaption').textContent = t.qrCap;
+        $('cancelSendBtn').textContent = t.cancel;
+        $('recvTitle').textContent = t.recvTitle;
+        $('recvSub').textContent = t.recvSub;
+        $('connectBtn').textContent = t.connectBtn;
+        $('unlockTitle').textContent = t.unlockTitle;
+        $('unlockPasswordInput').placeholder = t.pwPh;
+        $('unlockSubmitBtn').textContent = t.unlockBtn;
+        $('cancelUnlockBtn').textContent = t.cancel;
+        $('lblSpeed').textContent = t.speed;
+        $('lblTransferred').textContent = t.transferred;
+        $('lblChunks').textContent = t.chunks;
+        $('cancelStreamBtn').textContent = t.cancel;
+        $('downloadFileLink').textContent = t.download;
+        $('copyReceivedTextBtn').textContent = t.copyText;
+        $('newTransferBtn').textContent = t.newBtn;
+        $('retryBtn').textContent = t.retry;
+      }
+
+      function updateProgress(doneBytes, totalBytes, chunksDone, totalChunks, bps) {
+        const pct = totalBytes === 0 ? 100 : Math.min(100, Math.round((doneBytes / totalBytes) * 100));
+        $('progressFill').style.transform = `scaleX(${pct / 100})`;
+        $('progressBytesText').textContent = `${fmtBytes(doneBytes)} / ${fmtBytes(totalBytes)}`;
+        $('progressPctText').textContent = `${pct}%`;
+        $('metricSpeed').textContent = fmtSpeed(bps);
+        $('metricBytes').textContent = fmtBytes(doneBytes);
+        $('metricChunks').textContent = `${chunksDone} / ${totalChunks}`;
+      }
+
+      function closeActiveSocket(sendCancel) {
+        if (!activeWS) return;
+        const sock = activeWS;
+        activeWS = null;
+        if (sendCancel && sock.readyState === WebSocket.OPEN) {
+          try { sock.send(JSON.stringify({ type: 'cancel' })); } catch {}
+        }
+        try { sock.close(1000); } catch {}
+      }
+
+      function switchMode(next) {
+        closeActiveSocket(true);
+        revokeDownloadUrl();
+        mode = next;
+        $('tabSend').setAttribute('aria-selected', String(next === 'send'));
+        $('tabReceive').setAttribute('aria-selected', String(next === 'receive'));
+        showView(next === 'send' ? 'sendCompose' : 'receiveEntry');
+      }
+
+      window.addEventListener('beforeunload', () => {
+        closeActiveSocket(true);
+        revokeDownloadUrl();
+      });
+
+      $('langBtn').addEventListener('click', () => {
+        lang = lang === 'vi' ? 'en' : 'vi';
+        applyLocale();
+      });
+
+      $('tabSend').addEventListener('click', () => switchMode('send'));
+      $('tabReceive').addEventListener('click', () => switchMode('receive'));
+
+      $('kindFileBtn').addEventListener('click', () => {
+        sendKind = 'file';
+        $('kindFileBtn').classList.add('active');
+        $('kindFileBtn').setAttribute('aria-selected', 'true');
+        $('kindTextBtn').classList.remove('active');
+        $('kindTextBtn').setAttribute('aria-selected', 'false');
+        $('fileZone').classList.remove('hidden');
+        $('textZone').classList.add('hidden');
+      });
+
+      $('kindTextBtn').addEventListener('click', () => {
+        sendKind = 'text';
+        $('kindTextBtn').classList.add('active');
+        $('kindTextBtn').setAttribute('aria-selected', 'true');
+        $('kindFileBtn').classList.remove('active');
+        $('kindFileBtn').setAttribute('aria-selected', 'false');
+        $('fileZone').classList.add('hidden');
+        $('textZone').classList.remove('hidden');
+      });
+
+      $('chooseFileBtn').addEventListener('click', () => $('fileInput').click());
+      $('fileInput').addEventListener('change', (e) => {
+        selectedFile = e.target.files?.[0] || null;
+        if (selectedFile) {
+          $('fileZoneTitle').textContent = selectedFile.name;
+          $('fileZoneMeta').textContent = `${fmtBytes(selectedFile.size)} · ${Math.max(1, Math.ceil(selectedFile.size / CHUNK_SIZE))} chunks`;
+          $('chooseFileBtn').textContent = tr().changeFile;
+        }
+      });
+
+      const dz = $('fileZone');
+      dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('drag'); });
+      dz.addEventListener('dragleave', () => dz.classList.remove('drag'));
+      dz.addEventListener('drop', (e) => {
+        e.preventDefault(); dz.classList.remove('drag');
+        const f = e.dataTransfer.files?.[0];
+        if (f) {
+          selectedFile = f;
+          $('fileZoneTitle').textContent = f.name;
+          $('fileZoneMeta').textContent = `${fmtBytes(f.size)} · ${Math.max(1, Math.ceil(f.size / CHUNK_SIZE))} chunks`;
+          $('chooseFileBtn').textContent = tr().changeFile;
+        }
+      });
+
+      $('usePasswordCheck').addEventListener('change', (e) => {
+        $('pwWrap').classList.toggle('hidden', !e.target.checked);
+      });
+
+      $('createTransferBtn').addEventListener('click', async () => {
+        const t = tr();
+        const errEl = $('sendValidationErr');
+        errEl.classList.add('hidden');
+
+        if (sendKind === 'file' && !selectedFile) {
+          errEl.textContent = t.errFile; errEl.classList.remove('hidden'); return;
+        }
+        const textVal = $('textInput').value;
+        if (sendKind === 'text' && !textVal.trim()) {
+          errEl.textContent = t.errText; errEl.classList.remove('hidden'); return;
+        }
+        const usePw = $('usePasswordCheck').checked;
+        const pw = $('sendPassword').value.trim();
+        if (usePw && pw.length < 4) {
+          errEl.textContent = t.errPwLen; errEl.classList.remove('hidden'); return;
+        }
+
+        const textBytes = sendKind === 'text' ? new TextEncoder().encode(textVal) : null;
+        const totalSize = sendKind === 'file' ? selectedFile.size : textBytes.byteLength;
+        const totalChunks = totalSize === 0 ? 0 : Math.ceil(totalSize / CHUNK_SIZE);
+
+        let key = null, handshake;
+        if (usePw) {
+          const e2 = await createE2EE(pw);
+          key = e2.key; handshake = e2.handshake;
+        }
+
+        const meta = {
+          kind: sendKind,
+          name: sendKind === 'file' ? selectedFile.name : 'shared-text.txt',
+          size: totalSize,
+          mimeType: sendKind === 'file' ? (selectedFile.type || 'application/octet-stream') : 'text/plain;charset=utf-8',
+          totalChunks,
+          chunkSize: CHUNK_SIZE,
+          e2ee: handshake,
+        };
+
+        closeActiveSocket(true);
+        speedSamples = [];
+        let code = generateCode12();
+        let lastAck = -1, ackResolve = null, completed = false;
+
+        let ws;
+        try {
+          ws = new WebSocket(wsUrlForCode(code));
+        } catch {
+          $('errorMsg').textContent = t.errWs;
+          showView('errorView');
+          return;
+        }
+        ws.binaryType = 'arraybuffer';
+        activeWS = ws;
+
+        const register = () => ws.send(JSON.stringify({ type: 'register', code, hasPassword: usePw, meta }));
+
+        ws.addEventListener('open', register);
+        ws.addEventListener('message', async (ev) => {
+          if (typeof ev.data !== 'string') return;
+          const msg = JSON.parse(ev.data);
+
+          if (msg.type === 'code_collision') {
+            code = generateCode12();
+            register();
+          } else if (msg.type === 'registered') {
+            currentCode = msg.code;
+            $('generatedCodeText').textContent = fmtCode(msg.code);
+            $('waitMetaLine').textContent = `${meta.name} · ${fmtBytes(meta.size)} · ${usePw ? 'AES-256-GCM' : 'Direct'}`;
+            const baseHref = location.protocol === 'file:' ? 'http://localhost:3000/' : `${location.origin}${location.pathname}`;
+            const shareUrl = `${baseHref}?code=${msg.code}`;
+            const qrBox = $('qrBox');
+            qrBox.textContent = '';
+            qrBox.appendChild(renderQrSvgElement(shareUrl));
+            showView('sendWaiting');
+          } else if (msg.type === 'peer_joined') {
+            $('streamHeading').textContent = tr().sending;
+            $('streamFileName').textContent = meta.name;
+            updateProgress(0, meta.size, 0, meta.totalChunks, 0);
+            showView('streamingView');
+          } else if (msg.type === 'chunk_ack') {
+            lastAck = Math.max(lastAck, msg.upToIndex);
+            if (ackResolve) ackResolve();
+          } else if (msg.type === 'ready') {
+            let sent = 0;
+            for (let i = 0; i < totalChunks; i++) {
+              if (activeWS !== ws || ws.readyState !== WebSocket.OPEN) return;
+              const start = i * CHUNK_SIZE;
+              const end = Math.min(start + CHUNK_SIZE, totalSize);
+              const raw = sendKind === 'file' ? new Uint8Array(await selectedFile.slice(start, end).arrayBuffer()) : textBytes.subarray(start, end);
+              const payload = key ? await encryptChunk(key, i, raw) : raw;
+              while (ws.bufferedAmount > 512 * 1024 && ws.readyState === WebSocket.OPEN) {
+                await new Promise((r) => setTimeout(r, 16));
+              }
+              ws.send(packFrame(i, payload));
+              sent += raw.byteLength;
+              updateProgress(sent, totalSize, i + 1, totalChunks, recordSpeed(raw.byteLength));
+              if (i - lastAck >= ACK_WINDOW) {
+                await new Promise((r) => {
+                  ackResolve = () => { if (i - lastAck < ACK_WINDOW || activeWS !== ws) { ackResolve = null; r(); } };
+                });
+              }
+            }
+            if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'eof' }));
+          } else if (msg.type === 'complete_ack') {
+            completed = true;
+            activeWS = null;
+            $('completeTitle').textContent = tr().sendDone;
+            $('completeSub').textContent = tr().sendDoneSub;
+            $('receivedTextBox').classList.add('hidden');
+            $('downloadFileLink').classList.add('hidden');
+            $('copyReceivedTextBtn').classList.add('hidden');
+            showView('completeView');
+          } else if (msg.type === 'peer_disconnected') {
+            if (!completed) {
+              activeWS = null;
+              $('errorMsg').textContent = tr().errPeer;
+              showView('errorView');
+            }
+          } else if (msg.type === 'error') {
+            if (!completed) {
+              activeWS = null;
+              $('errorMsg').textContent = mapError(msg.code, msg.message);
+              showView('errorView');
+            }
+          }
+        });
+        ws.addEventListener('error', () => {
+          if (!completed) {
+            activeWS = null;
+            $('errorMsg').textContent = tr().errWs;
+            showView('errorView');
+          }
+        });
+      });
+
+      $('copyCodeBtn').addEventListener('click', () => {
+        navigator.clipboard?.writeText(currentCode);
+        $('copyCodeBtn').textContent = tr().copied;
+        setTimeout(() => { $('copyCodeBtn').textContent = tr().copyCode; }, 1600);
+      });
+      $('copyLinkBtn').addEventListener('click', () => {
+        const baseHref = location.protocol === 'file:' ? 'http://localhost:3000/' : `${location.origin}${location.pathname}`;
+        navigator.clipboard?.writeText(`${baseHref}?code=${currentCode}`);
+        $('copyLinkBtn').textContent = tr().copied;
+        setTimeout(() => { $('copyLinkBtn').textContent = tr().copyLink; }, 1600);
+      });
+
+      $('cancelSendBtn').addEventListener('click', () => switchMode('send'));
+      $('cancelUnlockBtn').addEventListener('click', () => switchMode('receive'));
+      $('cancelStreamBtn').addEventListener('click', () => switchMode(mode));
+      $('newTransferBtn').addEventListener('click', () => {
+        if (mode === 'receive') $('receiveCodeInput').value = '';
+        switchMode(mode);
+      });
+      // Preserve entered 12-digit code on retry so user can reconnect in 1 tap
+      $('retryBtn').addEventListener('click', () => {
+        closeActiveSocket(false);
+        showView(mode === 'send' ? 'sendCompose' : 'receiveEntry');
+      });
+
+      $('receiveCodeInput').addEventListener('input', (e) => {
+        e.target.value = fmtCode(e.target.value);
+      });
+
+      function finalizeReceive() {
+        if (!recvEof || !recvMeta || recvExpected < recvMeta.totalChunks) return;
+        const ws = activeWS;
+        activeWS = null;
+        if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'complete_ack' }));
+
+        $('completeTitle').textContent = tr().recvDone;
+        $('completeSub').textContent = `${sanitizeName(recvMeta.name)} · ${fmtBytes(recvMeta.size)} · ${tr().recvDoneSub}`;
+
+        if (recvMeta.kind === 'text') {
+          const merged = new Uint8Array(recvChunks.reduce((s, c) => s + c.byteLength, 0));
+          let off = 0;
+          recvChunks.forEach((c) => { merged.set(c, off); off += c.byteLength; });
+          recvChunks.length = 0;
+          const text = new TextDecoder().decode(merged);
+          $('receivedTextBox').textContent = text;
+          $('receivedTextBox').classList.remove('hidden');
+          $('copyReceivedTextBtn').classList.remove('hidden');
+          $('downloadFileLink').classList.add('hidden');
+          $('copyReceivedTextBtn').onclick = () => {
+            navigator.clipboard?.writeText(text);
+            $('copyReceivedTextBtn').textContent = tr().copied;
+            setTimeout(() => { $('copyReceivedTextBtn').textContent = tr().copyText; }, 1600);
+          };
+        } else {
+          revokeDownloadUrl();
+          const blob = new Blob(recvChunks, { type: recvMeta.mimeType || 'application/octet-stream' });
+          recvChunks.length = 0;
+          currentDownloadUrl = URL.createObjectURL(blob);
+          const dl = $('downloadFileLink');
+          dl.href = currentDownloadUrl;
+          dl.download = sanitizeName(recvMeta.name);
+          dl.classList.remove('hidden');
+          $('receivedTextBox').classList.add('hidden');
+          $('copyReceivedTextBtn').classList.add('hidden');
+          dl.onclick = () => {
+            const urlToRevoke = currentDownloadUrl;
+            setTimeout(() => {
+              if (currentDownloadUrl === urlToRevoke) {
+                revokeDownloadUrl();
+                dl.classList.add('hidden');
+                $('completeSub').textContent = tr().savedHint;
+              }
+            }, 3000);
+          };
+        }
+        showView('completeView');
+      }
+
+      function startReceive(rawCode) {
+        const code = parseCode(rawCode);
+        const errEl = $('recvValidationErr');
+        errEl.classList.add('hidden');
+        if (code.length !== 12) {
+          errEl.textContent = tr().errCode;
+          errEl.classList.remove('hidden');
+          return;
+        }
+
+        closeActiveSocket(true);
+        revokeDownloadUrl();
+        recvMeta = null; recvKey = null; recvChunks = [];
+        recvExpected = 0; recvBytes = 0; recvEof = false;
+        recvChain = Promise.resolve(); speedSamples = [];
+
+        let ws;
+        try {
+          ws = new WebSocket(wsUrlForCode(code));
+        } catch {
+          $('errorMsg').textContent = tr().errWs;
+          showView('errorView');
+          return;
+        }
+        ws.binaryType = 'arraybuffer';
+        activeWS = ws;
+
+        ws.addEventListener('open', () => ws.send(JSON.stringify({ type: 'join', code })));
+        ws.addEventListener('message', (ev) => {
+          if (typeof ev.data === 'string') {
+            const msg = JSON.parse(ev.data);
+            if (msg.type === 'session_info') {
+              recvMeta = msg.meta;
+              if (msg.hasPassword) {
+                $('unlockMeta').textContent = `${msg.meta.name} · ${fmtBytes(msg.meta.size)} · AES-256-GCM`;
+                $('unlockErr').classList.add('hidden');
+                $('unlockPasswordInput').value = '';
+                showView('receiveUnlock');
+              } else {
+                $('streamHeading').textContent = tr().receiving;
+                $('streamFileName').textContent = msg.meta.name;
+                updateProgress(0, msg.meta.size, 0, msg.meta.totalChunks, 0);
+                showView('streamingView');
+                ws.send(JSON.stringify({ type: 'ready' }));
+              }
+            } else if (msg.type === 'eof') {
+              recvEof = true;
+              recvChain = recvChain.then(() => finalizeReceive());
+            } else if (msg.type === 'peer_disconnected') {
+              activeWS = null;
+              $('errorMsg').textContent = tr().errPeer;
+              showView('errorView');
+            } else if (msg.type === 'error') {
+              activeWS = null;
+              $('errorMsg').textContent = mapError(msg.code, msg.message);
+              showView('errorView');
+            }
+            return;
+          }
+
+          const buf = ev.data;
+          recvChain = recvChain.then(async () => {
+            if (!recvMeta || activeWS !== ws) return;
+            try {
+              const { index, payload } = unpackFrame(buf);
+              if (index !== recvExpected) throw new Error('Chunk sequence mismatch');
+              const plain = recvKey ? await decryptChunk(recvKey, index, payload) : payload;
+              const copy = new Uint8Array(plain.byteLength);
+              copy.set(plain);
+              recvChunks.push(copy);
+              recvExpected++;
+              recvBytes += copy.byteLength;
+              updateProgress(recvBytes, recvMeta.size, recvExpected, recvMeta.totalChunks, recordSpeed(copy.byteLength));
+              if (recvExpected % Math.max(1, Math.floor(ACK_WINDOW / 2)) === 0 || recvExpected === recvMeta.totalChunks) {
+                ws.send(JSON.stringify({ type: 'chunk_ack', upToIndex: index }));
+              }
+              finalizeReceive();
+            } catch {
+              closeActiveSocket(false);
+              recvChunks.length = 0;
+              $('errorMsg').textContent = tr().errDecrypt;
+              showView('errorView');
+            }
+          });
+        });
+        ws.addEventListener('error', () => {
+          activeWS = null;
+          $('errorMsg').textContent = tr().errWs;
+          showView('errorView');
+        });
+      }
+
+      $('connectBtn').addEventListener('click', () => startReceive($('receiveCodeInput').value));
+      $('unlockSubmitBtn').addEventListener('click', async () => {
+        const pw = $('unlockPasswordInput').value.trim();
+        const key = recvMeta?.e2ee ? await unlockE2EE(pw, recvMeta.e2ee) : null;
+        if (!key) {
+          $('unlockErr').textContent = tr().errWrongPw;
+          $('unlockErr').classList.remove('hidden');
+          return;
+        }
+        recvKey = key;
+        $('streamHeading').textContent = tr().receiving;
+        $('streamFileName').textContent = recvMeta.name;
+        updateProgress(0, recvMeta.size, 0, recvMeta.totalChunks, 0);
+        showView('streamingView');
+        activeWS?.send(JSON.stringify({ type: 'ready' }));
+      });
+
+      applyLocale();
+
+      // Auto-fill and connect if ?code=XXXXXXXXXXXX is in URL
+      const urlCode = parseCode(new URLSearchParams(location.search).get('code'));
+      if (urlCode.length === 12) {
+        switchMode('receive');
+        $('receiveCodeInput').value = fmtCode(urlCode);
+        startReceive(urlCode);
+      }
+    })();
+  </script>
+</body>
+</html>
