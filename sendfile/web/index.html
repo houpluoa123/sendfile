@@ -33,274 +33,99 @@
       flex-direction: column;
       -webkit-font-smoothing: antialiased;
     }
-    header {
-      border-bottom: 1px solid rgba(31, 41, 55, 0.85);
-    }
-    .wrap {
-      max-width: 680px;
-      width: 100%;
-      margin: 0 auto;
-      padding: 0 16px;
-    }
-    .topbar {
-      height: 56px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-    }
-    .brand {
-      font-weight: 700;
-      font-size: 1.1rem;
-      letter-spacing: -0.02em;
-      color: var(--ink);
-    }
+    header { border-bottom: 1px solid rgba(31, 41, 55, 0.85); }
+    .wrap { max-width: 680px; width: 100%; margin: 0 auto; padding: 0 16px; }
+    .topbar { height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .brand { font-weight: 700; font-size: 1.1rem; letter-spacing: -0.02em; color: var(--ink); }
     .lang-btn {
-      min-height: 38px;
-      min-width: 42px;
-      padding: 6px 12px;
-      border-radius: 8px;
-      border: 1px solid var(--border-strong);
-      background: transparent;
-      color: var(--ink);
-      font-family: var(--font-mono);
-      font-size: 0.78rem;
-      font-weight: 600;
-      cursor: pointer;
+      min-height: 38px; min-width: 42px; padding: 6px 12px; border-radius: 8px;
+      border: 1px solid var(--border-strong); background: transparent; color: var(--ink);
+      font-family: var(--font-mono); font-size: 0.78rem; font-weight: 600; cursor: pointer;
     }
     .lang-btn:hover { background: #1e293b; }
-    main {
-      flex: 1;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 28px 16px;
-    }
+    main { flex: 1; display: flex; align-items: center; justify-content: center; padding: 28px 16px; }
     .panel {
-      width: 100%;
-      max-width: 648px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      overflow: hidden;
+      width: 100%; max-width: 648px; background: var(--surface);
+      border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
     }
-    .tabs {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      border-bottom: 1px solid var(--border);
-      background: var(--surface-muted);
-    }
+    .tabs { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--border); background: var(--surface-muted); }
     .tab-btn {
-      min-height: 52px;
-      padding: 12px 16px;
-      border: 0;
-      border-bottom: 2px solid transparent;
-      background: transparent;
-      color: var(--ink-muted);
-      font-weight: 600;
-      font-size: 0.92rem;
-      cursor: pointer;
+      min-height: 52px; padding: 12px 16px; border: 0; border-bottom: 2px solid transparent;
+      background: transparent; color: var(--ink-muted); font-weight: 600; font-size: 0.92rem; cursor: pointer;
     }
-    .tab-btn[aria-selected="true"] {
-      background: var(--surface);
-      color: var(--accent-hover);
-      border-bottom-color: var(--accent-hover);
-    }
+    .tab-btn[aria-selected="true"] { background: var(--surface); color: var(--accent-hover); border-bottom-color: var(--accent-hover); }
     .panel-body { padding: 24px; }
     @media (max-width: 520px) { .panel-body { padding: 18px; } }
 
-    .segmented {
-      display: inline-flex;
-      gap: 4px;
-      padding: 4px;
-      background: #1e293b;
-      border-radius: 10px;
-      margin-bottom: 20px;
-    }
+    .segmented { display: inline-flex; gap: 4px; padding: 4px; background: #1e293b; border-radius: 10px; margin-bottom: 20px; }
     .seg-btn {
-      min-height: 38px;
-      border: 0;
-      background: transparent;
-      color: var(--ink-muted);
-      padding: 6px 14px;
-      border-radius: 7px;
-      font-weight: 600;
-      font-size: 0.86rem;
-      cursor: pointer;
+      min-height: 38px; border: 0; background: transparent; color: var(--ink-muted);
+      padding: 6px 14px; border-radius: 7px; font-weight: 600; font-size: 0.86rem; cursor: pointer;
     }
     .seg-btn.active { background: var(--surface); color: var(--ink); }
 
     .dropzone {
-      border: 1px dashed var(--border-strong);
-      border-radius: 12px;
-      padding: 24px 18px;
-      background: rgba(15, 22, 36, 0.7);
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 14px;
+      border: 1px dashed var(--border-strong); border-radius: 12px; padding: 24px 18px;
+      background: rgba(15, 22, 36, 0.7); display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 14px;
     }
     .dropzone.drag { border-color: var(--accent-hover); background: rgba(13, 148, 136, 0.08); }
 
     textarea, input[type="text"], input[type="password"] {
-      width: 100%;
-      min-height: 46px;
-      padding: 11px 14px;
-      border-radius: 10px;
-      border: 1px solid var(--border-strong);
-      background: var(--bg);
-      color: var(--ink);
-      font-family: var(--font-mono);
-      font-size: 0.94rem;
+      width: 100%; min-height: 46px; padding: 11px 14px; border-radius: 10px;
+      border: 1px solid var(--border-strong); background: var(--bg); color: var(--ink);
+      font-family: var(--font-mono); font-size: 0.94rem;
     }
     textarea { min-height: 120px; resize: vertical; }
     textarea:focus, input:focus { outline: 2px solid var(--accent-hover); outline-offset: 1px; }
 
-    .code-input {
-      font-size: 1.5rem !important;
-      font-weight: 600;
-      letter-spacing: 0.08em;
-      max-width: 340px;
-      font-variant-numeric: tabular-nums;
-    }
+    .code-input { font-size: 1.5rem !important; font-weight: 600; letter-spacing: 0.08em; max-width: 340px; font-variant-numeric: tabular-nums; }
     .code-display {
-      font-family: var(--font-mono);
-      font-variant-numeric: tabular-nums;
-      font-size: clamp(1.6rem, 5vw, 2.2rem);
-      font-weight: 700;
-      letter-spacing: 0.08em;
-      user-select: all;
-      margin: 6px 0 10px;
+      font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+      font-size: clamp(1.6rem, 5vw, 2.2rem); font-weight: 700; letter-spacing: 0.08em; user-select: all; margin: 6px 0 10px;
     }
 
     .btn-primary {
-      min-height: 44px;
-      background: var(--accent);
-      color: #ffffff;
-      border: 0;
-      border-radius: 10px;
-      padding: 10px 20px;
-      font-size: 0.9rem;
-      font-weight: 600;
-      cursor: pointer;
-      text-decoration: none;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      white-space: nowrap;
+      min-height: 44px; background: var(--accent); color: #ffffff; border: 0; border-radius: 10px;
+      padding: 10px 20px; font-size: 0.9rem; font-weight: 600; cursor: pointer; text-decoration: none;
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap;
     }
     .btn-primary:hover { background: var(--accent-hover); }
     .btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
-
     .btn-secondary {
-      min-height: 44px;
-      background: transparent;
-      color: var(--ink);
-      border: 1px solid var(--border-strong);
-      border-radius: 10px;
-      padding: 10px 16px;
-      font-size: 0.88rem;
-      font-weight: 600;
-      cursor: pointer;
-      white-space: nowrap;
+      min-height: 44px; background: transparent; color: var(--ink); border: 1px solid var(--border-strong);
+      border-radius: 10px; padding: 10px 16px; font-size: 0.88rem; font-weight: 600; cursor: pointer; white-space: nowrap;
     }
     .btn-secondary:hover { background: #1e293b; }
 
     .row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
     .wait-grid {
-      display: grid;
-      grid-template-columns: 1fr auto;
-      gap: 24px;
-      align-items: center;
-      padding: 20px 0;
-      border-top: 1px solid var(--border);
-      border-bottom: 1px solid var(--border);
-      margin: 18px 0;
+      display: grid; grid-template-columns: 1fr auto; gap: 24px; align-items: center;
+      padding: 20px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); margin: 18px 0;
     }
     @media (max-width: 580px) { .wait-grid { grid-template-columns: 1fr; } }
-
-    .qr-wrap {
-      background: #ffffff;
-      border-radius: 12px;
-      padding: 8px;
-      width: 176px;
-      height: 176px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .meta-line {
-      font-family: var(--font-mono);
-      font-variant-numeric: tabular-nums;
-      font-size: 0.78rem;
-      color: var(--ink-muted);
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-    }
-    .progress-track {
-      height: 10px;
-      width: 100%;
-      background: #1e293b;
-      border-radius: 999px;
-      overflow: hidden;
-      margin: 16px 0 8px;
-    }
-    .progress-fill {
-      height: 100%;
-      width: 100%;
-      background: var(--accent-hover);
-      transform-origin: left;
-      transform: scaleX(0);
-      transition: transform 140ms ease-out;
-    }
+    .qr-wrap { background: #ffffff; border-radius: 12px; padding: 8px; width: 176px; height: 176px; display: flex; align-items: center; justify-content: center; }
+    .meta-line { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 0.78rem; color: var(--ink-muted); display: flex; flex-wrap: wrap; gap: 8px; }
+    .progress-track { height: 10px; width: 100%; background: #1e293b; border-radius: 999px; overflow: hidden; margin: 16px 0 8px; }
+    .progress-fill { height: 100%; width: 100%; background: var(--accent-hover); transform-origin: left; transform: scaleX(0); transition: transform 140ms ease-out; }
     .metrics {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 14px;
-      border-top: 1px solid var(--border);
-      border-bottom: 1px solid var(--border);
-      padding: 16px 0;
-      margin: 18px 0;
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px;
+      border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 16px 0; margin: 18px 0;
     }
     @media (max-width: 500px) { .metrics { grid-template-columns: 1fr; } }
     .metric-label { font-size: 0.76rem; color: var(--ink-muted); }
     .metric-val { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 1.05rem; font-weight: 700; margin-top: 4px; }
-
-    .check-row {
-      display: flex;
-      align-items: flex-start;
-      gap: 10px;
-      margin-top: 20px;
-      padding-top: 16px;
-      border-top: 1px solid var(--border);
-      cursor: pointer;
-    }
+    .check-row { display: flex; align-items: flex-start; gap: 10px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); cursor: pointer; }
     .check-row input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--accent); cursor: pointer; }
     .alert-err { color: var(--danger); font-size: 0.88rem; font-weight: 600; margin-top: 10px; }
     .alert-ok { color: var(--success); font-size: 1.05rem; font-weight: 700; }
     .output-pre {
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 14px;
-      max-height: 260px;
-      overflow: auto;
-      font-family: var(--font-mono);
-      font-size: 0.86rem;
-      white-space: pre-wrap;
-      word-break: break-word;
-      margin: 14px 0;
+      background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 14px;
+      max-height: 260px; overflow: auto; font-family: var(--font-mono); font-size: 0.86rem;
+      white-space: pre-wrap; word-break: break-word; margin: 14px 0;
     }
     .hidden { display: none !important; }
-    footer {
-      padding: 18px 16px;
-      text-align: center;
-      font-size: 0.76rem;
-      color: #64748b;
-    }
+    footer { padding: 18px 16px; text-align: center; font-size: 0.76rem; color: #64748b; }
   </style>
 </head>
 <body>
@@ -329,7 +154,7 @@
           <div id="fileZone" class="dropzone">
             <div style="min-width:0">
               <div id="fileZoneTitle" style="font-weight:600;font-size:0.95rem">Kéo thả tệp vào đây hoặc chọn từ máy</div>
-              <div id="fileZoneMeta" class="meta-line" style="margin-top:4px">Giữ nguyên dung lượng gốc · 64 KB mỗi mảnh</div>
+              <div id="fileZoneMeta" class="meta-line" style="margin-top:4px">Truyền trực tiếp P2P · 63 KB mỗi mảnh</div>
             </div>
             <input type="file" id="fileInput" class="hidden" aria-hidden="true" tabindex="-1" />
             <button type="button" id="chooseFileBtn" class="btn-secondary">Chọn tệp</button>
@@ -394,6 +219,12 @@
           </div>
         </div>
 
+        <!-- RECEIVE CONNECTING -->
+        <div id="receiveConnecting" class="hidden" style="text-align:center;padding:24px 0">
+          <div id="connectingText" style="font-weight:600;margin-bottom:14px">Đang kết nối trực tiếp tới thiết bị gửi...</div>
+          <button type="button" id="cancelConnectingBtn" class="btn-secondary">Hủy</button>
+        </div>
+
         <!-- RECEIVE PASSWORD UNLOCK -->
         <div id="receiveUnlock" class="hidden">
           <div style="font-weight:700;font-size:1.1rem" id="unlockTitle">Nhập mật khẩu để giải mã</div>
@@ -418,7 +249,7 @@
           <div class="metrics">
             <div><div class="metric-label" id="lblSpeed">Tốc độ</div><div id="metricSpeed" class="metric-val">0.00 MB/s</div></div>
             <div><div class="metric-label" id="lblTransferred">Đã truyền</div><div id="metricBytes" class="metric-val">0 B</div></div>
-            <div><div class="metric-label" id="lblChunks">Mảnh 64 KB</div><div id="metricChunks" class="metric-val">0 / 0</div></div>
+            <div><div class="metric-label" id="lblChunks">Mảnh</div><div id="metricChunks" class="metric-val">0 / 0</div></div>
           </div>
           <div style="display:flex;justify-content:flex-end">
             <button type="button" id="cancelStreamBtn" class="btn-secondary">Hủy</button>
@@ -450,9 +281,19 @@
 
   <script>
     (() => {
-      // Optional custom relay WebSocket endpoint (leave empty to use current host /ws)
+      // Optional custom signaling WSS URL (leave empty to use Vercel-compatible global P2P signaling + local /ws)
       const WS_URL = '';
-      const CHUNK_SIZE = 64 * 1024;
+      const PUBLIC_RELAYS = [
+        'wss://tracker.openwebtorrent.com',
+        'wss://tracker.webtorrent.dev',
+        'wss://tracker.novage.com.ua',
+      ];
+      const ICE_SERVERS = [
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun1.l.google.com:19302' },
+        { urls: 'stun:stun.cloudflare.com:3478' },
+      ];
+      const CHUNK_SIZE = 63 * 1024;
       const ACK_WINDOW = 8;
       const PBKDF2_ITERS = 210000;
       const VERIFIER_SENTINEL = 'SENDFILE-E2EE-AES256GCM-V1';
@@ -460,7 +301,7 @@
       const COPY = {
         vi: {
           tabSend: 'Gửi', tabReceive: 'Nhận', kindFile: 'Tệp tin', kindText: 'Văn bản',
-          dropTitle: 'Kéo thả tệp vào đây hoặc chọn từ máy', dropMeta: 'Giữ nguyên dung lượng gốc · 64 KB mỗi mảnh',
+          dropTitle: 'Kéo thả tệp vào đây hoặc chọn từ máy', dropMeta: 'Truyền trực tiếp P2P · 63 KB mỗi mảnh',
           chooseFile: 'Chọn tệp', changeFile: 'Đổi tệp', textLabel: 'Nội dung văn bản',
           textPh: 'Dán văn bản hoặc liên kết cần gửi...', pwTitle: 'Đặt mật khẩu (Mã hóa đầu-cuối)',
           pwHint: 'Mã hóa AES-256-GCM + PBKDF2 ngay trên trình duyệt trước khi gửi.', pwPh: 'Nhập mật khẩu...',
@@ -468,25 +309,24 @@
           waitSub: 'Giữ tab này mở cho đến khi truyền xong.', waitCode: 'Mã 12 chữ số',
           copyCode: 'Chép mã', copyLink: 'Chép link', copied: 'Đã chép', qrCap: 'Quét QR để tự điền mã',
           cancel: 'Hủy', recvTitle: 'Nhập mã 12 chữ số', recvSub: 'Nhập mã từ thiết bị gửi hoặc quét mã QR.',
-          connectBtn: 'Nhận dữ liệu', unlockTitle: 'Nhập mật khẩu để giải mã', unlockBtn: 'Giải mã & Nhận',
-          sending: 'Đang gửi', receiving: 'Đang nhận', speed: 'Tốc độ', transferred: 'Đã truyền',
-          chunks: 'Mảnh 64 KB', sendDone: 'Đã gửi xong', sendDoneSub: 'Phiên truyền và mã 12 chữ số đã tự hủy.',
-          recvDone: 'Đã nhận xong', recvDoneSub: 'Phiên truyền đã tự hủy.', download: 'Tải về',
+          connectBtn: 'Nhận dữ liệu', connecting: 'Đang kết nối trực tiếp tới thiết bị gửi...',
+          unlockTitle: 'Nhập mật khẩu để giải mã', unlockBtn: 'Giải mã & Nhận',
+          sending: 'Đang gửi trực tiếp (P2P)', receiving: 'Đang nhận trực tiếp (P2P)', speed: 'Tốc độ',
+          transferred: 'Đã truyền', chunks: 'Mảnh', sendDone: 'Đã gửi xong',
+          sendDoneSub: 'Phiên P2P và mã 12 chữ số đã tự hủy.', recvDone: 'Đã nhận xong',
+          recvDoneSub: 'Phiên P2P đã tự hủy.', download: 'Tải về',
           savedHint: 'Đã bắt đầu tải về và giải phóng bộ nhớ tạm.', copyText: 'Copy', newBtn: 'Phiên mới',
           retry: 'Thử lại', errFile: 'Vui lòng chọn một tệp tin.', errText: 'Vui lòng nhập nội dung văn bản.',
           errPwLen: 'Mật khẩu cần ít nhất 4 ký tự.', errCode: 'Vui lòng nhập đủ 12 chữ số.',
           errWrongPw: 'Mật khẩu không đúng. Vui lòng thử lại.',
           errNotFound: 'Chưa tìm thấy mã này. Hãy kiểm tra lại mã hoặc chờ máy gửi sẵn sàng rồi thử lại.',
-          errBusy: 'Mã này đã có thiết bị khác đang kết nối.',
-          errExpired: 'Phiên truyền đã hết hạn chờ và tự hủy.',
-          errRate: 'Thao tác quá nhanh. Vui lòng đợi một lát rồi thử lại.',
           errPeer: 'Thiết bị còn lại đã ngắt kết nối. Phiên đã tự hủy.',
-          errWs: 'Không kết nối được tới máy chủ WebSocket.',
+          errWs: 'Không thể thiết lập kết nối P2P. Vui lòng kiểm tra kết nối mạng và thử lại.',
           errDecrypt: 'Giải mã hoặc xác thực toàn vẹn dữ liệu thất bại.',
         },
         en: {
           tabSend: 'Send', tabReceive: 'Receive', kindFile: 'File', kindText: 'Text',
-          dropTitle: 'Drop a file here or browse', dropMeta: 'Original quality · 64 KB chunks',
+          dropTitle: 'Drop a file here or browse', dropMeta: 'Direct P2P stream · 63 KB chunks',
           chooseFile: 'Choose File', changeFile: 'Change File', textLabel: 'Text content',
           textPh: 'Paste text or links to send...', pwTitle: 'Password protect (Client-side E2EE)',
           pwHint: 'Encrypted with AES-256-GCM + PBKDF2 in your browser before sending.', pwPh: 'Enter password...',
@@ -494,20 +334,19 @@
           waitSub: 'Keep this tab open until the transfer finishes.', waitCode: '12-Digit Code',
           copyCode: 'Copy Code', copyLink: 'Copy Link', copied: 'Copied', qrCap: 'Scan QR to pre-fill code',
           cancel: 'Cancel', recvTitle: 'Enter 12-digit code', recvSub: 'Type the code from the sender or scan the QR code.',
-          connectBtn: 'Receive', unlockTitle: 'Enter password to decrypt', unlockBtn: 'Decrypt & Receive',
-          sending: 'Sending', receiving: 'Receiving', speed: 'Speed', transferred: 'Transferred',
-          chunks: '64 KB Chunks', sendDone: 'Transfer complete', sendDoneSub: 'The session and 12-digit code have been destroyed.',
-          recvDone: 'Transfer received', recvDoneSub: 'The relay session has been destroyed.', download: 'Download',
+          connectBtn: 'Receive', connecting: 'Connecting directly to sender...',
+          unlockTitle: 'Enter password to decrypt', unlockBtn: 'Decrypt & Receive',
+          sending: 'Sending directly (P2P)', receiving: 'Receiving directly (P2P)', speed: 'Speed',
+          transferred: 'Transferred', chunks: 'Chunks', sendDone: 'Transfer complete',
+          sendDoneSub: 'P2P session and 12-digit code cleared.', recvDone: 'Transfer received',
+          recvDoneSub: 'P2P session cleared.', download: 'Download',
           savedHint: 'Download started and temporary Blob memory released.', copyText: 'Copy', newBtn: 'New Transfer',
           retry: 'Try Again', errFile: 'Please choose a file first.', errText: 'Please enter some text first.',
           errPwLen: 'Password must be at least 4 characters.', errCode: 'Please enter all 12 digits.',
           errWrongPw: 'Incorrect password. Please try again.',
           errNotFound: 'Code not found yet. Check the code or wait for the sender to be ready, then retry.',
-          errBusy: 'Another receiver is already connected to this code.',
-          errExpired: 'This transfer session timed out and was cleared.',
-          errRate: 'Too many requests. Please wait a moment and try again.',
           errPeer: 'The other device disconnected. Session cleared.',
-          errWs: 'Could not connect to the WebSocket relay server.',
+          errWs: 'Could not establish a P2P connection. Please check your network and try again.',
           errDecrypt: 'Chunk decryption or integrity verification failed.',
         },
       };
@@ -515,7 +354,7 @@
       let lang = 'vi';
       const tr = () => COPY[lang];
 
-      // ---------- Built-in Zero-CDN ISO/IEC 18004 QR Code Generator (Byte Mode, EC Level M, V1-V10) ----------
+      // ---------- Zero-CDN ISO/IEC 18004 QR Code Generator (Byte Mode, EC Level M, V1-V10) ----------
       const QR_SPECS = [
         { v: 1, tot: 26, ec: 10, b: [[1, 16]], a: [] },
         { v: 2, tot: 44, ec: 16, b: [[1, 28]], a: [6, 18] },
@@ -528,20 +367,15 @@
         { v: 9, tot: 292, ec: 22, b: [[3, 36], [2, 37]], a: [6, 26, 46] },
         { v: 10, tot: 346, ec: 26, b: [[4, 43], [1, 44]], a: [6, 28, 50] },
       ];
-      const GF_EXP = new Uint8Array(512);
-      const GF_LOG = new Uint8Array(256);
-      for (let x = 1, i = 0; i < 255; i++) {
-        GF_EXP[i] = x; GF_LOG[x] = i;
-        x <<= 1; if (x & 0x100) x ^= 0x11d;
-      }
+      const GF_EXP = new Uint8Array(512), GF_LOG = new Uint8Array(256);
+      for (let x = 1, i = 0; i < 255; i++) { GF_EXP[i] = x; GF_LOG[x] = i; x <<= 1; if (x & 0x100) x ^= 0x11d; }
       for (let i = 255; i < 512; i++) GF_EXP[i] = GF_EXP[i - 255];
       const gfMul = (a, b) => (a && b ? GF_EXP[GF_LOG[a] + GF_LOG[b]] : 0);
 
       function rsRem(data, ecLen) {
         let poly = new Uint8Array([1]);
         for (let i = 0; i < ecLen; i++) {
-          const next = new Uint8Array(poly.length + 1);
-          const f = GF_EXP[i];
+          const next = new Uint8Array(poly.length + 1), f = GF_EXP[i];
           for (let j = 0; j < poly.length; j++) { next[j] ^= poly[j]; next[j + 1] ^= gfMul(poly[j], f); }
           poly = next;
         }
@@ -558,26 +392,21 @@
         const utf8 = new TextEncoder().encode(text);
         const spec = QR_SPECS.find((s) => 4 + (s.v <= 9 ? 8 : 16) + utf8.length * 8 <= s.b.reduce((acc, [c, d]) => acc + c * d, 0) * 8);
         if (!spec) throw new Error('URL too long for QR code');
-
         const capBytes = spec.b.reduce((acc, [c, d]) => acc + c * d, 0);
         const bits = [];
         const push = (val, len) => { for (let i = len - 1; i >= 0; i--) bits.push((val >>> i) & 1); };
-        push(4, 4);
-        push(utf8.length, spec.v <= 9 ? 8 : 16);
+        push(4, 4); push(utf8.length, spec.v <= 9 ? 8 : 16);
         utf8.forEach((b) => push(b, 8));
         for (let i = 0; i < Math.min(4, capBytes * 8 - bits.length); i++) bits.push(0);
         while (bits.length % 8) bits.push(0);
-
         const data = new Uint8Array(capBytes);
         let idx = 0;
         for (let i = 0; i < bits.length; i += 8) {
-          let byte = 0;
-          for (let b = 0; b < 8; b++) byte = (byte << 1) | bits[i + b];
+          let byte = 0; for (let b = 0; b < 8; b++) byte = (byte << 1) | bits[i + b];
           data[idx++] = byte;
         }
         const pads = [0xec, 0x11];
         for (let p = 0; idx < capBytes; p++) data[idx++] = pads[p & 1];
-
         const dBlocks = [], eBlocks = [];
         let off = 0;
         for (const [cnt, dLen] of spec.b) {
@@ -591,12 +420,10 @@
         const maxD = Math.max(...dBlocks.map((b) => b.length));
         for (let col = 0; col < maxD; col++) for (const b of dBlocks) if (col < b.length) cw[cwIdx++] = b[col];
         for (let col = 0; col < spec.ec; col++) for (const e of eBlocks) cw[cwIdx++] = e[col];
-
         const n = 17 + 4 * spec.v;
         const isF = Array.from({ length: n }, () => Array(n).fill(false));
         const base = Array.from({ length: n }, () => Array(n).fill(false));
         const setF = (r, c, v) => { if (r >= 0 && r < n && c >= 0 && c < n) { base[r][c] = v; isF[r][c] = true; } };
-
         const finder = (tr, tc) => {
           for (let dr = -1; dr <= 7; dr++) for (let dc = -1; dc <= 7; dc++) {
             const r = tr + dr, c = tc + dc;
@@ -617,18 +444,15 @@
         for (let i = 0; i < 8; i++) setF(8, n - 1 - i, false);
         for (let i = 0; i < 7; i++) setF(n - 1 - i, 8, false);
         setF(n - 8, 8, true);
-
         if (spec.v >= 7) {
           let rem = spec.v << 12;
           for (let i = 17; i >= 12; i--) if ((rem >>> i) & 1) rem ^= 0x1f25 << (i - 12);
           const vb = (spec.v << 12) | rem;
           for (let i = 0; i < 18; i++) {
-            const bit = ((vb >>> i) & 1) === 1;
-            const a = Math.floor(i / 3), b = n - 11 + (i % 3);
+            const bit = ((vb >>> i) & 1) === 1, a = Math.floor(i / 3), b = n - 11 + (i % 3);
             setF(a, b, bit); setF(b, a, bit);
           }
         }
-
         let bIdx = 0, up = true;
         for (let right = n - 1; right >= 1; right -= 2) {
           if (right === 6) right = 5;
@@ -645,20 +469,16 @@
           }
           up = !up;
         }
-
-        const mask = 0;
         const grid = base.map((row) => row.slice());
         for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (!isF[r][c] && (r + c) % 2 === 0) grid[r][c] = !grid[r][c];
-        let rem = ((0 << 3) | mask) << 10;
-        for (let i = 14; i >= 10; i--) if ((rem >>> i) & 1) rem ^= 0x537 << (i - 10);
-        const fmt = ((((0 << 3) | mask) << 10) | rem) ^ 0x5412;
+        let rem = 0;
+        const fmt = (0 | rem) ^ 0x5412;
         const fb = (i) => ((fmt >>> i) & 1) === 1;
         for (let i = 0; i <= 5; i++) grid[i][8] = fb(i);
         grid[7][8] = fb(6); grid[8][8] = fb(7); grid[8][7] = fb(8);
         for (let i = 9; i <= 14; i++) grid[8][14 - i] = fb(i);
         for (let i = 0; i < 8; i++) grid[8][n - 1 - i] = fb(i);
         for (let i = 0; i < 7; i++) grid[n - 1 - i][8] = fb(14 - i);
-
         const qz = 4, vb = n + qz * 2, parts = [];
         for (let r = 0; r < n; r++) {
           let c = 0;
@@ -705,6 +525,60 @@
         return out.join('');
       }
 
+      async function codeToRoomHash(code12) {
+        const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('sendfile-p2p-v1:' + code12));
+        const arr = new Uint8Array(digest);
+        let hex = '';
+        for (let i = 0; i < 10; i++) hex += arr[i].toString(16).padStart(2, '0');
+        return hex;
+      }
+
+      function createPeerId(role) {
+        const prefix = role === 'sender' ? '-SFS100-' : '-SFR100-';
+        const alpha = 'abcdefghijklmnopqrstuvwxyz0123456789';
+        const r = crypto.getRandomValues(new Uint8Array(12));
+        let s = '';
+        for (let i = 0; i < 12; i++) s += alpha[r[i] % alpha.length];
+        return prefix + s;
+      }
+
+      function getRelayUrls() {
+        const urls = [];
+        const qp = new URLSearchParams(location.search);
+        const custom = qp.get('relay') || WS_URL;
+        if (custom && /^wss?:\/\//i.test(custom)) urls.push(custom);
+        if (location.protocol === 'http:' || location.protocol === 'https:') {
+          const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+          urls.push(`${proto}//${location.host}/ws`);
+        }
+        for (const u of PUBLIC_RELAYS) if (!urls.includes(u)) urls.push(u);
+        return urls;
+      }
+
+      function waitForIce(pc, maxMs = 2500) {
+        if (pc.iceGatheringState === 'complete') return Promise.resolve();
+        return new Promise((resolve) => {
+          let done = false, deb = null;
+          const finish = () => {
+            if (done) return;
+            done = true;
+            if (deb) clearTimeout(deb);
+            clearTimeout(hard);
+            pc.removeEventListener('icegatheringstatechange', onS);
+            pc.removeEventListener('icecandidate', onC);
+            resolve();
+          };
+          const onS = () => { if (pc.iceGatheringState === 'complete') finish(); };
+          const onC = (e) => {
+            if (!e.candidate) finish();
+            else if (e.candidate.candidate.includes('srflx') && !deb) deb = setTimeout(finish, 600);
+          };
+          const hard = setTimeout(finish, maxMs);
+          pc.addEventListener('icegatheringstatechange', onS);
+          pc.addEventListener('icecandidate', onC);
+        });
+      }
+
       function aadBytes(index) {
         const b = new Uint8Array(4);
         new DataView(b.buffer).setUint32(0, index >>> 0, false);
@@ -727,10 +601,7 @@
         const key = await deriveKey(password, salt, PBKDF2_ITERS);
         const verifyIv = crypto.getRandomValues(new Uint8Array(12));
         const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: verifyIv }, key, new TextEncoder().encode(VERIFIER_SENTINEL));
-        return {
-          key,
-          handshake: { salt: toB64(salt), iterations: PBKDF2_ITERS, verifyIv: toB64(verifyIv), verifier: toB64(new Uint8Array(ct)) },
-        };
+        return { key, handshake: { salt: toB64(salt), iterations: PBKDF2_ITERS, verifyIv: toB64(verifyIv), verifier: toB64(new Uint8Array(ct)) } };
       }
 
       async function unlockE2EE(password, hs) {
@@ -752,9 +623,7 @@
       }
 
       async function decryptChunk(key, index, payload) {
-        const iv = payload.subarray(0, 12);
-        const ct = payload.subarray(12);
-        return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: aadBytes(index) }, key, ct));
+        return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: payload.subarray(0, 12), additionalData: aadBytes(index) }, key, payload.subarray(12)));
       }
 
       function packFrame(index, payload) {
@@ -770,62 +639,93 @@
         return { index, payload: u.subarray(4) };
       }
 
-      function wsUrlForCode(code) {
-        const qp = new URLSearchParams(window.location.search);
-        const custom = qp.get('relay') || WS_URL;
-        if (custom && /^wss?:\/\//i.test(custom)) {
-          const u = new URL(custom);
-          if (code) u.searchParams.set('code', code);
-          return u.toString();
-        }
-        if (location.protocol === 'file:') {
-          return `ws://localhost:3000/ws${code ? '?code=' + code : ''}`;
-        }
-        const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-        return `${proto}//${location.host}/ws${code ? '?code=' + code : ''}`;
+      function openSignalMesh(infoHash, peerId, role, cbs) {
+        const urls = getRelayUrls();
+        let closed = false, ready = false, fails = 0;
+        const openSet = new Set(), all = [];
+        let pending = null;
+
+        const sendAnn = (ws, extra) => {
+          if (closed || ws.readyState !== WebSocket.OPEN) return;
+          const p = { action: 'announce', info_hash: infoHash, peer_id: peerId, numwant: 5, uploaded: 0, downloaded: 0, left: 1 };
+          if (extra?.offers) p.offers = extra.offers;
+          try { ws.send(JSON.stringify(p)); } catch {}
+        };
+        const failOne = () => {
+          if (++fails >= urls.length && !closed && !ready) { closed = true; cbs.onAllFailed(); }
+        };
+
+        urls.forEach((url) => {
+          let ws;
+          try { ws = new WebSocket(url); } catch { failOne(); return; }
+          all.push(ws);
+          let opened = false;
+          const tmr = setTimeout(() => { if (!opened && !closed) { try { ws.close(); } catch {} opened = true; failOne(); } }, 5000);
+          ws.addEventListener('open', () => {
+            if (closed) { ws.close(); return; }
+            opened = true; clearTimeout(tmr); openSet.add(ws);
+            if (role === 'sender') sendAnn(ws);
+            else if (pending) sendAnn(ws, pending);
+            if (!ready) { ready = true; cbs.onReady(); }
+          });
+          ws.addEventListener('message', (ev) => {
+            if (closed || typeof ev.data !== 'string') return;
+            let m; try { m = JSON.parse(ev.data); } catch { return; }
+            if (role === 'sender' && m.collision === true) { cbs.onCollision?.(); return; }
+            if (m.offer && m.peer_id && m.offer_id && m.peer_id !== peerId) {
+              cbs.onOffer?.({ socket: ws, fromPeerId: m.peer_id, offerId: m.offer_id, offer: m.offer });
+            }
+            if (m.answer && m.peer_id && m.offer_id && m.peer_id !== peerId) {
+              cbs.onAnswer?.({ fromPeerId: m.peer_id, offerId: m.offer_id, answer: m.answer });
+            }
+          });
+          const onFail = () => { clearTimeout(tmr); openSet.delete(ws); if (!opened) { opened = true; failOne(); } };
+          ws.addEventListener('error', onFail);
+          ws.addEventListener('close', onFail);
+        });
+
+        return {
+          announce: (extra) => { pending = extra || {}; openSet.forEach((ws) => sendAnn(ws, pending)); },
+          sendAnswer: (to, offerId, answer) => {
+            if (closed) return;
+            const body = JSON.stringify({ action: 'announce', info_hash: infoHash, peer_id: peerId, to_peer_id: to, offer_id: offerId, answer });
+            openSet.forEach((ws) => {
+              if (ws.readyState === WebSocket.OPEN) {
+                try { ws.send(body); } catch {}
+              }
+            });
+          },
+          close: () => { closed = true; all.forEach((ws) => { try { ws.close(1000); } catch {} }); openSet.clear(); },
+        };
       }
 
-      function mapError(code, fallback) {
-        const t = tr();
-        if (code === 'SESSION_NOT_FOUND') return t.errNotFound;
-        if (code === 'SESSION_BUSY') return t.errBusy;
-        if (code === 'SESSION_EXPIRED') return t.errExpired;
-        if (code === 'RATE_LIMITED') return t.errRate;
-        return fallback || t.errWs;
-      }
-
-      // ---------- UI State & Flow ----------
-      let mode = 'send';
-      let sendKind = 'file';
-      let selectedFile = null;
-      let activeWS = null;
-      let currentCode = '';
-      let currentDownloadUrl = null;
-      let recvMeta = null;
-      let recvKey = null;
-      let recvChunks = [];
-      let recvExpected = 0;
-      let recvBytes = 0;
-      let recvEof = false;
-      let recvChain = Promise.resolve();
+      // ---------- UI State & Direct P2P Flow ----------
+      let mode = 'send', sendKind = 'file', selectedFile = null;
+      let currentCode = '', currentDownloadUrl = null;
+      let activeCleanup = null, activeDc = null;
+      let recvMeta = null, recvKey = null, recvChunks = [], recvExpected = 0, recvBytes = 0, recvEof = false, recvChain = Promise.resolve();
       let speedSamples = [];
 
       const recordSpeed = (bytes) => {
         const now = performance.now();
         speedSamples.push({ t: now, b: bytes });
         while (speedSamples.length > 1 && speedSamples[0].t < now - 2000) speedSamples.shift();
-        const sum = speedSamples.reduce((a, x) => a + x.b, 0);
-        return (sum * 1000) / Math.max(now - speedSamples[0].t, 120);
+        return (speedSamples.reduce((a, x) => a + x.b, 0) * 1000) / Math.max(now - speedSamples[0].t, 120);
       };
 
-      const views = ['sendCompose', 'sendWaiting', 'receiveEntry', 'receiveUnlock', 'streamingView', 'completeView', 'errorView'];
+      const views = ['sendCompose', 'sendWaiting', 'receiveEntry', 'receiveConnecting', 'receiveUnlock', 'streamingView', 'completeView', 'errorView'];
       const showView = (id) => views.forEach((v) => $(v).classList.toggle('hidden', v !== id));
 
       function revokeDownloadUrl() {
-        if (currentDownloadUrl) {
-          URL.revokeObjectURL(currentDownloadUrl);
-          currentDownloadUrl = null;
+        if (currentDownloadUrl) { URL.revokeObjectURL(currentDownloadUrl); currentDownloadUrl = null; }
+      }
+
+      function teardownActive(notifyPeer) {
+        if (notifyPeer && activeDc && activeDc.readyState === 'open') {
+          try { activeDc.send(JSON.stringify({ type: 'cancel' })); } catch {}
         }
+        activeDc = null;
+        if (activeCleanup) { const fn = activeCleanup; activeCleanup = null; fn(); }
       }
 
       function applyLocale() {
@@ -836,10 +736,7 @@
         $('tabReceive').textContent = t.tabReceive;
         $('kindFileBtn').textContent = t.kindFile;
         $('kindTextBtn').textContent = t.kindText;
-        if (!selectedFile) {
-          $('fileZoneTitle').textContent = t.dropTitle;
-          $('fileZoneMeta').textContent = t.dropMeta;
-        }
+        if (!selectedFile) { $('fileZoneTitle').textContent = t.dropTitle; $('fileZoneMeta').textContent = t.dropMeta; }
         $('chooseFileBtn').textContent = selectedFile ? t.changeFile : t.chooseFile;
         $('textInputLabel').textContent = t.textLabel;
         $('textInput').placeholder = t.textPh;
@@ -857,6 +754,8 @@
         $('recvTitle').textContent = t.recvTitle;
         $('recvSub').textContent = t.recvSub;
         $('connectBtn').textContent = t.connectBtn;
+        $('connectingText').textContent = t.connecting;
+        $('cancelConnectingBtn').textContent = t.cancel;
         $('unlockTitle').textContent = t.unlockTitle;
         $('unlockPasswordInput').placeholder = t.pwPh;
         $('unlockSubmitBtn').textContent = t.unlockBtn;
@@ -881,18 +780,8 @@
         $('metricChunks').textContent = `${chunksDone} / ${totalChunks}`;
       }
 
-      function closeActiveSocket(sendCancel) {
-        if (!activeWS) return;
-        const sock = activeWS;
-        activeWS = null;
-        if (sendCancel && sock.readyState === WebSocket.OPEN) {
-          try { sock.send(JSON.stringify({ type: 'cancel' })); } catch {}
-        }
-        try { sock.close(1000); } catch {}
-      }
-
       function switchMode(next) {
-        closeActiveSocket(true);
+        teardownActive(true);
         revokeDownloadUrl();
         mode = next;
         $('tabSend').setAttribute('aria-selected', String(next === 'send'));
@@ -900,37 +789,22 @@
         showView(next === 'send' ? 'sendCompose' : 'receiveEntry');
       }
 
-      window.addEventListener('beforeunload', () => {
-        closeActiveSocket(true);
-        revokeDownloadUrl();
-      });
-
-      $('langBtn').addEventListener('click', () => {
-        lang = lang === 'vi' ? 'en' : 'vi';
-        applyLocale();
-      });
-
+      window.addEventListener('beforeunload', () => { teardownActive(true); revokeDownloadUrl(); });
+      $('langBtn').addEventListener('click', () => { lang = lang === 'vi' ? 'en' : 'vi'; applyLocale(); });
       $('tabSend').addEventListener('click', () => switchMode('send'));
       $('tabReceive').addEventListener('click', () => switchMode('receive'));
 
       $('kindFileBtn').addEventListener('click', () => {
         sendKind = 'file';
-        $('kindFileBtn').classList.add('active');
-        $('kindFileBtn').setAttribute('aria-selected', 'true');
-        $('kindTextBtn').classList.remove('active');
-        $('kindTextBtn').setAttribute('aria-selected', 'false');
-        $('fileZone').classList.remove('hidden');
-        $('textZone').classList.add('hidden');
+        $('kindFileBtn').classList.add('active'); $('kindFileBtn').setAttribute('aria-selected', 'true');
+        $('kindTextBtn').classList.remove('active'); $('kindTextBtn').setAttribute('aria-selected', 'false');
+        $('fileZone').classList.remove('hidden'); $('textZone').classList.add('hidden');
       });
-
       $('kindTextBtn').addEventListener('click', () => {
         sendKind = 'text';
-        $('kindTextBtn').classList.add('active');
-        $('kindTextBtn').setAttribute('aria-selected', 'true');
-        $('kindFileBtn').classList.remove('active');
-        $('kindFileBtn').setAttribute('aria-selected', 'false');
-        $('fileZone').classList.add('hidden');
-        $('textZone').classList.remove('hidden');
+        $('kindTextBtn').classList.add('active'); $('kindTextBtn').setAttribute('aria-selected', 'true');
+        $('kindFileBtn').classList.remove('active'); $('kindFileBtn').setAttribute('aria-selected', 'false');
+        $('fileZone').classList.add('hidden'); $('textZone').classList.remove('hidden');
       });
 
       $('chooseFileBtn').addEventListener('click', () => $('fileInput').click());
@@ -942,7 +816,6 @@
           $('chooseFileBtn').textContent = tr().changeFile;
         }
       });
-
       const dz = $('fileZone');
       dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('drag'); });
       dz.addEventListener('dragleave', () => dz.classList.remove('drag'));
@@ -956,144 +829,155 @@
           $('chooseFileBtn').textContent = tr().changeFile;
         }
       });
+      $('usePasswordCheck').addEventListener('change', (e) => $('pwWrap').classList.toggle('hidden', !e.target.checked));
 
-      $('usePasswordCheck').addEventListener('change', (e) => {
-        $('pwWrap').classList.toggle('hidden', !e.target.checked);
-      });
-
+      // ---------- DIRECT P2P SENDER ----------
       $('createTransferBtn').addEventListener('click', async () => {
         const t = tr();
         const errEl = $('sendValidationErr');
         errEl.classList.add('hidden');
-
-        if (sendKind === 'file' && !selectedFile) {
-          errEl.textContent = t.errFile; errEl.classList.remove('hidden'); return;
-        }
+        if (sendKind === 'file' && !selectedFile) { errEl.textContent = t.errFile; errEl.classList.remove('hidden'); return; }
         const textVal = $('textInput').value;
-        if (sendKind === 'text' && !textVal.trim()) {
-          errEl.textContent = t.errText; errEl.classList.remove('hidden'); return;
-        }
+        if (sendKind === 'text' && !textVal.trim()) { errEl.textContent = t.errText; errEl.classList.remove('hidden'); return; }
         const usePw = $('usePasswordCheck').checked;
         const pw = $('sendPassword').value.trim();
-        if (usePw && pw.length < 4) {
-          errEl.textContent = t.errPwLen; errEl.classList.remove('hidden'); return;
-        }
+        if (usePw && pw.length < 4) { errEl.textContent = t.errPwLen; errEl.classList.remove('hidden'); return; }
 
         const textBytes = sendKind === 'text' ? new TextEncoder().encode(textVal) : null;
         const totalSize = sendKind === 'file' ? selectedFile.size : textBytes.byteLength;
         const totalChunks = totalSize === 0 ? 0 : Math.ceil(totalSize / CHUNK_SIZE);
-
         let key = null, handshake;
-        if (usePw) {
-          const e2 = await createE2EE(pw);
-          key = e2.key; handshake = e2.handshake;
-        }
+        if (usePw) { const e2 = await createE2EE(pw); key = e2.key; handshake = e2.handshake; }
 
         const meta = {
           kind: sendKind,
           name: sendKind === 'file' ? selectedFile.name : 'shared-text.txt',
           size: totalSize,
           mimeType: sendKind === 'file' ? (selectedFile.type || 'application/octet-stream') : 'text/plain;charset=utf-8',
-          totalChunks,
-          chunkSize: CHUNK_SIZE,
-          e2ee: handshake,
+          totalChunks, chunkSize: CHUNK_SIZE, e2ee: handshake,
         };
 
-        closeActiveSocket(true);
+        teardownActive(true);
         speedSamples = [];
-        let code = generateCode12();
-        let lastAck = -1, ackResolve = null, completed = false;
+        let closed = false, completed = false, paired = null, pc = null, mesh = null, keepalive = null, lastAck = -1, ackRes = null;
 
-        let ws;
-        try {
-          ws = new WebSocket(wsUrlForCode(code));
-        } catch {
-          $('errorMsg').textContent = t.errWs;
-          showView('errorView');
-          return;
-        }
-        ws.binaryType = 'arraybuffer';
-        activeWS = ws;
+        activeCleanup = () => {
+          closed = true;
+          if (keepalive) clearInterval(keepalive);
+          mesh?.close();
+          try { activeDc?.close(); } catch {}
+          try { pc?.close(); } catch {}
+          activeDc = null; pc = null; mesh = null;
+        };
 
-        const register = () => ws.send(JSON.stringify({ type: 'register', code, hasPassword: usePw, meta }));
+        const peerId = createPeerId('sender');
+        const startWithFreshCode = async () => {
+          mesh?.close();
+          const code = generateCode12();
+          const hash = await codeToRoomHash(code);
+          if (closed) return;
 
-        ws.addEventListener('open', register);
-        ws.addEventListener('message', async (ev) => {
-          if (typeof ev.data !== 'string') return;
-          const msg = JSON.parse(ev.data);
-
-          if (msg.type === 'code_collision') {
-            code = generateCode12();
-            register();
-          } else if (msg.type === 'registered') {
-            currentCode = msg.code;
-            $('generatedCodeText').textContent = fmtCode(msg.code);
-            $('waitMetaLine').textContent = `${meta.name} · ${fmtBytes(meta.size)} · ${usePw ? 'AES-256-GCM' : 'Direct'}`;
-            const baseHref = location.protocol === 'file:' ? 'http://localhost:3000/' : `${location.origin}${location.pathname}`;
-            const shareUrl = `${baseHref}?code=${msg.code}`;
-            const qrBox = $('qrBox');
-            qrBox.textContent = '';
-            qrBox.appendChild(renderQrSvgElement(shareUrl));
-            showView('sendWaiting');
-          } else if (msg.type === 'peer_joined') {
-            $('streamHeading').textContent = tr().sending;
-            $('streamFileName').textContent = meta.name;
-            updateProgress(0, meta.size, 0, meta.totalChunks, 0);
-            showView('streamingView');
-          } else if (msg.type === 'chunk_ack') {
-            lastAck = Math.max(lastAck, msg.upToIndex);
-            if (ackResolve) ackResolve();
-          } else if (msg.type === 'ready') {
-            let sent = 0;
-            for (let i = 0; i < totalChunks; i++) {
-              if (activeWS !== ws || ws.readyState !== WebSocket.OPEN) return;
-              const start = i * CHUNK_SIZE;
-              const end = Math.min(start + CHUNK_SIZE, totalSize);
-              const raw = sendKind === 'file' ? new Uint8Array(await selectedFile.slice(start, end).arrayBuffer()) : textBytes.subarray(start, end);
-              const payload = key ? await encryptChunk(key, i, raw) : raw;
-              while (ws.bufferedAmount > 512 * 1024 && ws.readyState === WebSocket.OPEN) {
-                await new Promise((r) => setTimeout(r, 16));
+          mesh = openSignalMesh(hash, peerId, 'sender', {
+            onReady: () => {
+              if (closed) return;
+              currentCode = code;
+              $('generatedCodeText').textContent = fmtCode(code);
+              $('waitMetaLine').textContent = `${meta.name} · ${fmtBytes(meta.size)} · ${usePw ? 'AES-256-GCM' : 'Direct P2P'}`;
+              const baseHref = location.protocol === 'file:' ? 'http://localhost:3000/' : `${location.origin}${location.pathname}`;
+              const qrBox = $('qrBox');
+              qrBox.textContent = '';
+              qrBox.appendChild(renderQrSvgElement(`${baseHref}?code=${code}`));
+              showView('sendWaiting');
+              keepalive = setInterval(() => { if (!closed && !paired) mesh?.announce(); }, 45000);
+            },
+            onCollision: () => { if (!closed) void startWithFreshCode(); },
+            onOffer: async ({ fromPeerId, offerId, offer }) => {
+              if (closed || !fromPeerId.startsWith('-SFR100-')) return;
+              if (paired === fromPeerId && pc?.localDescription) {
+                mesh?.sendAnswer(fromPeerId, offerId, { type: pc.localDescription.type, sdp: pc.localDescription.sdp });
+                return;
               }
-              ws.send(packFrame(i, payload));
-              sent += raw.byteLength;
-              updateProgress(sent, totalSize, i + 1, totalChunks, recordSpeed(raw.byteLength));
-              if (i - lastAck >= ACK_WINDOW) {
-                await new Promise((r) => {
-                  ackResolve = () => { if (i - lastAck < ACK_WINDOW || activeWS !== ws) { ackResolve = null; r(); } };
-                });
+              if (paired) return;
+              paired = fromPeerId;
+              try {
+                const conn = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+                pc = conn;
+                conn.ondatachannel = (ev) => {
+                  const dc = ev.channel;
+                  dc.binaryType = 'arraybuffer';
+                  activeDc = dc;
+                  dc.onopen = () => {
+                    if (closed) { dc.close(); return; }
+                    if (keepalive) clearInterval(keepalive);
+                    mesh?.close(); mesh = null;
+                    $('streamHeading').textContent = tr().sending;
+                    $('streamFileName').textContent = meta.name;
+                    updateProgress(0, meta.size, 0, meta.totalChunks, 0);
+                    showView('streamingView');
+                    dc.send(JSON.stringify({ type: 'session_info', hasPassword: usePw, meta }));
+                  };
+                  dc.onmessage = async (mEv) => {
+                    if (closed || typeof mEv.data !== 'string') return;
+                    const msg = JSON.parse(mEv.data);
+                    if (msg.type === 'chunk_ack') {
+                      lastAck = Math.max(lastAck, msg.upToIndex);
+                      if (ackRes) ackRes();
+                    } else if (msg.type === 'ready') {
+                      let sent = 0;
+                      for (let i = 0; i < totalChunks; i++) {
+                        if (closed || dc.readyState !== 'open') return;
+                        const start = i * CHUNK_SIZE, end = Math.min(start + CHUNK_SIZE, totalSize);
+                        const raw = sendKind === 'file' ? new Uint8Array(await selectedFile.slice(start, end).arrayBuffer()) : textBytes.subarray(start, end);
+                        const payload = key ? await encryptChunk(key, i, raw) : raw;
+                        while (dc.bufferedAmount > 512 * 1024 && dc.readyState === 'open' && !closed) {
+                          await new Promise((r) => setTimeout(r, 20));
+                        }
+                        dc.send(packFrame(i, payload));
+                        sent += raw.byteLength;
+                        updateProgress(sent, totalSize, i + 1, totalChunks, recordSpeed(raw.byteLength));
+                        if (i - lastAck >= ACK_WINDOW) {
+                          await new Promise((r) => {
+                            ackRes = () => { if (i - lastAck < ACK_WINDOW || closed) { ackRes = null; r(); } };
+                          });
+                        }
+                      }
+                      if (!closed && dc.readyState === 'open') dc.send(JSON.stringify({ type: 'eof' }));
+                    } else if (msg.type === 'complete_ack') {
+                      completed = true;
+                      setTimeout(() => teardownActive(false), 150);
+                      $('completeTitle').textContent = tr().sendDone;
+                      $('completeSub').textContent = tr().sendDoneSub;
+                      $('receivedTextBox').classList.add('hidden');
+                      $('downloadFileLink').classList.add('hidden');
+                      $('copyReceivedTextBtn').classList.add('hidden');
+                      showView('completeView');
+                    } else if (msg.type === 'cancel' && !completed) {
+                      teardownActive(false);
+                      $('errorMsg').textContent = tr().errPeer;
+                      showView('errorView');
+                    }
+                  };
+                  dc.onclose = () => {
+                    if (!closed && !completed) { teardownActive(false); $('errorMsg').textContent = tr().errPeer; showView('errorView'); }
+                  };
+                };
+                await conn.setRemoteDescription(new RTCSessionDescription(offer));
+                const ans = await conn.createAnswer();
+                await conn.setLocalDescription(ans);
+                await waitForIce(conn, 2000);
+                if (!closed && conn.localDescription) {
+                  mesh?.sendAnswer(fromPeerId, offerId, { type: conn.localDescription.type, sdp: conn.localDescription.sdp });
+                }
+              } catch {
+                if (!closed && !activeDc) { paired = null; pc?.close(); pc = null; }
               }
-            }
-            if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'eof' }));
-          } else if (msg.type === 'complete_ack') {
-            completed = true;
-            activeWS = null;
-            $('completeTitle').textContent = tr().sendDone;
-            $('completeSub').textContent = tr().sendDoneSub;
-            $('receivedTextBox').classList.add('hidden');
-            $('downloadFileLink').classList.add('hidden');
-            $('copyReceivedTextBtn').classList.add('hidden');
-            showView('completeView');
-          } else if (msg.type === 'peer_disconnected') {
-            if (!completed) {
-              activeWS = null;
-              $('errorMsg').textContent = tr().errPeer;
-              showView('errorView');
-            }
-          } else if (msg.type === 'error') {
-            if (!completed) {
-              activeWS = null;
-              $('errorMsg').textContent = mapError(msg.code, msg.message);
-              showView('errorView');
-            }
-          }
-        });
-        ws.addEventListener('error', () => {
-          if (!completed) {
-            activeWS = null;
-            $('errorMsg').textContent = tr().errWs;
-            showView('errorView');
-          }
-        });
+            },
+            onAllFailed: () => {
+              if (!closed && !completed) { teardownActive(false); $('errorMsg').textContent = tr().errWs; showView('errorView'); }
+            },
+          });
+        };
+        await startWithFreshCode();
       });
 
       $('copyCodeBtn').addEventListener('click', () => {
@@ -1107,29 +991,19 @@
         $('copyLinkBtn').textContent = tr().copied;
         setTimeout(() => { $('copyLinkBtn').textContent = tr().copyLink; }, 1600);
       });
-
       $('cancelSendBtn').addEventListener('click', () => switchMode('send'));
+      $('cancelConnectingBtn').addEventListener('click', () => switchMode('receive'));
       $('cancelUnlockBtn').addEventListener('click', () => switchMode('receive'));
       $('cancelStreamBtn').addEventListener('click', () => switchMode(mode));
-      $('newTransferBtn').addEventListener('click', () => {
-        if (mode === 'receive') $('receiveCodeInput').value = '';
-        switchMode(mode);
-      });
-      // Preserve entered 12-digit code on retry so user can reconnect in 1 tap
-      $('retryBtn').addEventListener('click', () => {
-        closeActiveSocket(false);
-        showView(mode === 'send' ? 'sendCompose' : 'receiveEntry');
-      });
+      $('newTransferBtn').addEventListener('click', () => { if (mode === 'receive') $('receiveCodeInput').value = ''; switchMode(mode); });
+      $('retryBtn').addEventListener('click', () => { teardownActive(false); showView(mode === 'send' ? 'sendCompose' : 'receiveEntry'); });
+      $('receiveCodeInput').addEventListener('input', (e) => { e.target.value = fmtCode(e.target.value); });
 
-      $('receiveCodeInput').addEventListener('input', (e) => {
-        e.target.value = fmtCode(e.target.value);
-      });
-
+      // ---------- DIRECT P2P RECEIVER ----------
       function finalizeReceive() {
         if (!recvEof || !recvMeta || recvExpected < recvMeta.totalChunks) return;
-        const ws = activeWS;
-        activeWS = null;
-        if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'complete_ack' }));
+        if (activeDc && activeDc.readyState === 'open') activeDc.send(JSON.stringify({ type: 'complete_ack' }));
+        setTimeout(() => teardownActive(false), 150);
 
         $('completeTitle').textContent = tr().recvDone;
         $('completeSub').textContent = `${sanitizeName(recvMeta.name)} · ${fmtBytes(recvMeta.size)} · ${tr().recvDoneSub}`;
@@ -1174,118 +1048,157 @@
         showView('completeView');
       }
 
-      function startReceive(rawCode) {
+      async function startReceive(rawCode) {
         const code = parseCode(rawCode);
         const errEl = $('recvValidationErr');
         errEl.classList.add('hidden');
-        if (code.length !== 12) {
-          errEl.textContent = tr().errCode;
-          errEl.classList.remove('hidden');
-          return;
-        }
+        if (code.length !== 12) { errEl.textContent = tr().errCode; errEl.classList.remove('hidden'); return; }
 
-        closeActiveSocket(true);
+        teardownActive(true);
         revokeDownloadUrl();
-        recvMeta = null; recvKey = null; recvChunks = [];
-        recvExpected = 0; recvBytes = 0; recvEof = false;
+        recvMeta = null; recvKey = null; recvChunks = []; recvExpected = 0; recvBytes = 0; recvEof = false;
         recvChain = Promise.resolve(); speedSamples = [];
+        showView('receiveConnecting');
 
-        let ws;
+        let closed = false, completed = false, answerApplied = false, pc = null, mesh = null, retryT = null, notFoundT = null;
+        activeCleanup = () => {
+          closed = true;
+          if (retryT) clearInterval(retryT);
+          if (notFoundT) clearTimeout(notFoundT);
+          mesh?.close();
+          try { activeDc?.close(); } catch {}
+          try { pc?.close(); } catch {}
+          activeDc = null; pc = null; mesh = null;
+        };
+
         try {
-          ws = new WebSocket(wsUrlForCode(code));
-        } catch {
-          $('errorMsg').textContent = tr().errWs;
-          showView('errorView');
-          return;
-        }
-        ws.binaryType = 'arraybuffer';
-        activeWS = ws;
+          const hash = await codeToRoomHash(code);
+          if (closed) return;
+          const peerId = createPeerId('receiver');
+          const offerId = createPeerId('receiver');
 
-        ws.addEventListener('open', () => ws.send(JSON.stringify({ type: 'join', code })));
-        ws.addEventListener('message', (ev) => {
-          if (typeof ev.data === 'string') {
-            const msg = JSON.parse(ev.data);
-            if (msg.type === 'session_info') {
-              recvMeta = msg.meta;
-              if (msg.hasPassword) {
-                $('unlockMeta').textContent = `${msg.meta.name} · ${fmtBytes(msg.meta.size)} · AES-256-GCM`;
-                $('unlockErr').classList.add('hidden');
-                $('unlockPasswordInput').value = '';
-                showView('receiveUnlock');
-              } else {
-                $('streamHeading').textContent = tr().receiving;
-                $('streamFileName').textContent = msg.meta.name;
-                updateProgress(0, msg.meta.size, 0, msg.meta.totalChunks, 0);
-                showView('streamingView');
-                ws.send(JSON.stringify({ type: 'ready' }));
-              }
-            } else if (msg.type === 'eof') {
-              recvEof = true;
-              recvChain = recvChain.then(() => finalizeReceive());
-            } else if (msg.type === 'peer_disconnected') {
-              activeWS = null;
-              $('errorMsg').textContent = tr().errPeer;
-              showView('errorView');
-            } else if (msg.type === 'error') {
-              activeWS = null;
-              $('errorMsg').textContent = mapError(msg.code, msg.message);
-              showView('errorView');
-            }
-            return;
-          }
+          const conn = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+          pc = conn;
+          const dc = conn.createDataChannel('sendfile', { ordered: true });
+          dc.binaryType = 'arraybuffer';
+          activeDc = dc;
 
-          const buf = ev.data;
-          recvChain = recvChain.then(async () => {
-            if (!recvMeta || activeWS !== ws) return;
-            try {
-              const { index, payload } = unpackFrame(buf);
-              if (index !== recvExpected) throw new Error('Chunk sequence mismatch');
-              const plain = recvKey ? await decryptChunk(recvKey, index, payload) : payload;
-              const copy = new Uint8Array(plain.byteLength);
-              copy.set(plain);
-              recvChunks.push(copy);
-              recvExpected++;
-              recvBytes += copy.byteLength;
-              updateProgress(recvBytes, recvMeta.size, recvExpected, recvMeta.totalChunks, recordSpeed(copy.byteLength));
-              if (recvExpected % Math.max(1, Math.floor(ACK_WINDOW / 2)) === 0 || recvExpected === recvMeta.totalChunks) {
-                ws.send(JSON.stringify({ type: 'chunk_ack', upToIndex: index }));
+          dc.onopen = () => {
+            if (retryT) clearInterval(retryT);
+            if (notFoundT) clearTimeout(notFoundT);
+            mesh?.close(); mesh = null;
+          };
+          dc.onmessage = (ev) => {
+            if (closed) return;
+            if (typeof ev.data === 'string') {
+              const msg = JSON.parse(ev.data);
+              if (msg.type === 'session_info') {
+                recvMeta = msg.meta;
+                if (msg.hasPassword) {
+                  $('unlockMeta').textContent = `${msg.meta.name} · ${fmtBytes(msg.meta.size)} · AES-256-GCM`;
+                  $('unlockErr').classList.add('hidden');
+                  $('unlockPasswordInput').value = '';
+                  showView('receiveUnlock');
+                } else {
+                  $('streamHeading').textContent = tr().receiving;
+                  $('streamFileName').textContent = msg.meta.name;
+                  updateProgress(0, msg.meta.size, 0, msg.meta.totalChunks, 0);
+                  showView('streamingView');
+                  dc.send(JSON.stringify({ type: 'ready' }));
+                }
+              } else if (msg.type === 'eof') {
+                recvEof = true;
+                recvChain = recvChain.then(() => { completed = true; finalizeReceive(); });
+              } else if (msg.type === 'cancel' && !completed) {
+                teardownActive(false); recvChunks.length = 0;
+                $('errorMsg').textContent = tr().errPeer; showView('errorView');
               }
-              finalizeReceive();
-            } catch {
-              closeActiveSocket(false);
-              recvChunks.length = 0;
-              $('errorMsg').textContent = tr().errDecrypt;
-              showView('errorView');
+              return;
             }
+            const buf = ev.data;
+            recvChain = recvChain.then(async () => {
+              if (closed || !recvMeta) return;
+              try {
+                const { index, payload } = unpackFrame(buf);
+                if (index !== recvExpected) throw new Error('Chunk sequence mismatch');
+                const plain = recvKey ? await decryptChunk(recvKey, index, payload) : payload;
+                const copy = new Uint8Array(plain.byteLength);
+                copy.set(plain);
+                recvChunks.push(copy);
+                recvExpected++;
+                recvBytes += copy.byteLength;
+                updateProgress(recvBytes, recvMeta.size, recvExpected, recvMeta.totalChunks, recordSpeed(copy.byteLength));
+                if (recvExpected % Math.max(1, Math.floor(ACK_WINDOW / 2)) === 0 || recvExpected === recvMeta.totalChunks) {
+                  if (dc.readyState === 'open') dc.send(JSON.stringify({ type: 'chunk_ack', upToIndex: index }));
+                }
+                if (recvEof && recvExpected >= recvMeta.totalChunks) { completed = true; finalizeReceive(); }
+              } catch {
+                teardownActive(false); recvChunks.length = 0;
+                $('errorMsg').textContent = tr().errDecrypt; showView('errorView');
+              }
+            });
+          };
+          dc.onclose = () => {
+            if (!closed && !completed) { teardownActive(false); recvChunks.length = 0; $('errorMsg').textContent = tr().errPeer; showView('errorView'); }
+          };
+
+          const offer = await conn.createOffer();
+          await conn.setLocalDescription(offer);
+          await waitForIce(conn, 2500);
+          if (closed || !conn.localDescription) return;
+          const bundledOffer = conn.localDescription;
+
+          mesh = openSignalMesh(hash, peerId, 'receiver', {
+            onReady: () => {
+              if (closed || answerApplied) return;
+              mesh?.announce({ offers: [{ offer_id: offerId, offer: bundledOffer }] });
+              retryT = setInterval(() => {
+                if (!closed && !answerApplied) mesh?.announce({ offers: [{ offer_id: offerId, offer: bundledOffer }] });
+              }, 2500);
+              notFoundT = setTimeout(() => {
+                if (!closed && !answerApplied) {
+                  teardownActive(false);
+                  $('errorMsg').textContent = tr().errNotFound;
+                  showView('errorView');
+                }
+              }, 15000);
+            },
+            onAnswer: async ({ fromPeerId, offerId: ansId, answer }) => {
+              if (closed || answerApplied || !fromPeerId.startsWith('-SFS100-') || ansId !== offerId) return;
+              answerApplied = true;
+              if (retryT) clearInterval(retryT);
+              try {
+                await conn.setRemoteDescription(new RTCSessionDescription(answer));
+              } catch {
+                teardownActive(false); $('errorMsg').textContent = tr().errWs; showView('errorView');
+              }
+            },
+            onAllFailed: () => {
+              if (!closed && !completed && !answerApplied) {
+                teardownActive(false); $('errorMsg').textContent = tr().errWs; showView('errorView');
+              }
+            },
           });
-        });
-        ws.addEventListener('error', () => {
-          activeWS = null;
-          $('errorMsg').textContent = tr().errWs;
-          showView('errorView');
-        });
+        } catch {
+          teardownActive(false); $('errorMsg').textContent = tr().errWs; showView('errorView');
+        }
       }
 
       $('connectBtn').addEventListener('click', () => startReceive($('receiveCodeInput').value));
       $('unlockSubmitBtn').addEventListener('click', async () => {
         const pw = $('unlockPasswordInput').value.trim();
         const key = recvMeta?.e2ee ? await unlockE2EE(pw, recvMeta.e2ee) : null;
-        if (!key) {
-          $('unlockErr').textContent = tr().errWrongPw;
-          $('unlockErr').classList.remove('hidden');
-          return;
-        }
+        if (!key) { $('unlockErr').textContent = tr().errWrongPw; $('unlockErr').classList.remove('hidden'); return; }
         recvKey = key;
         $('streamHeading').textContent = tr().receiving;
         $('streamFileName').textContent = recvMeta.name;
         updateProgress(0, recvMeta.size, 0, recvMeta.totalChunks, 0);
         showView('streamingView');
-        activeWS?.send(JSON.stringify({ type: 'ready' }));
+        if (activeDc && activeDc.readyState === 'open') activeDc.send(JSON.stringify({ type: 'ready' }));
       });
 
       applyLocale();
 
-      // Auto-fill and connect if ?code=XXXXXXXXXXXX is in URL
       const urlCode = parseCode(new URLSearchParams(location.search).get('code'));
       if (urlCode.length === 12) {
         switchMode('receive');

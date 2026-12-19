@@ -2,20 +2,18 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-teal.svg)](./LICENSE)
 
-**Tiếng Việt:** Ứng dụng web mã nguồn mở truyền file và văn bản trực tiếp giữa hai thiết bị qua mã 12 chữ số hoặc mã QR. Không cần đăng nhập, không cần cùng mạng Wi-Fi, không lưu dữ liệu xuống ổ cứng hay cơ sở dữ liệu máy chủ.
+**Tiếng Việt:** Ứng dụng web mã nguồn mở truyền file và văn bản **trực tiếp giữa hai thiết bị (WebRTC P2P)** qua mã 12 chữ số hoặc mã QR. Chạy được ngay trên **Vercel** mà không cần server WebSocket riêng, không dùng cơ sở dữ liệu, không lưu bất kỳ byte dữ liệu nào lên máy chủ.
 
-**English:** Open-source web app for streaming files and text directly between two devices via a 12-digit code or QR scan. No login, no same-network requirement, and zero disk or database storage on the relay server.
+**English:** Open-source web app for streaming files and text **directly device-to-device (WebRTC P2P)** via a 12-digit code or QR scan. Deploys straight to **Vercel** with zero backend server, zero database, and zero server storage.
 
 ---
 
-## Tính năng chính / Key Features
+## Kiến trúc & Bảo mật / Architecture & Security
 
-- **Zero-Storage RAM Relay:** Máy chủ chỉ giữ một `Map` tạm trong RAM để nối hai kết nối WebSocket theo mã 12 chữ số và chuyển tiếp trực tiếp từng mảnh dữ liệu. Phiên tự hủy ngay khi truyền xong, đóng tab hoặc hết hạn chờ.
-- **Mã 12 chữ số & QR nội bộ / 12-Digit Code & Inline QR:** Sinh bằng `crypto.getRandomValues` (`XXXX-XXXX-XXXX`, kiểm tra chống trùng trên server), kèm mã QR tạo bằng SVG nội bộ không phụ thuộc CDN chứa link `?code=...`.
-- **File & Text:** Gửi tệp tin bất kỳ giữ nguyên dung lượng gốc hoặc dán văn bản/liên kết để đồng bộ nhanh.
-- **Mật khẩu tùy chọn (Client-side E2EE):** Mã hóa trực tiếp trên trình duyệt bằng Web Crypto API (`AES-256-GCM` + `PBKDF2-SHA256`, `salt` và `iv` ngẫu nhiên, xác thực thứ tự mảnh `AAD`). Máy chủ không biết mật khẩu hay nội dung gốc.
-- **Chia mảnh 64 KB & Dọn bộ nhớ:** Truyền theo từng mảnh `64 KB` có kiểm soát lưu lượng (`chunk_ack`), hiển thị phần trăm, tốc độ (`MB/s`), và giải phóng bộ nhớ `Blob` sau khi tải xong.
-- **Giao diện tối giản:** Dark Mode sạch sẽ, chỉ gồm hai tab **Gửi / Nhận** và nút đổi ngôn ngữ **VI / EN**, tối ưu thao tác trên điện thoại và máy tính.
+- **Truyền thẳng thiết bị-tới-thiết bị (WebRTC P2P DataChannel):** Toàn bộ byte của file và văn bản chạy trực tiếp giữa hai trình duyệt qua kênh mã hóa DTLS của WebRTC — không đi qua máy chủ ứng dụng, không lưu ổ cứng hay cơ sở dữ liệu.
+- **Tín hiệu bắt tay ẩn danh (Zero-Knowledge Signaling):** Mã 12 chữ số được băm một chiều bằng `SHA-256` trước khi trao đổi SDP bắt tay WebRTC qua cụm signaling WSS dự phòng (hoặc `/ws` nội bộ khi tự host). Ngay khi kênh P2P mở, mọi kết nối signaling tự đóng tức thì.
+- **Mã hóa đầu-cuối tùy chọn (Client-side AES-256-GCM):** Nếu đặt mật khẩu, trình duyệt tự mã hóa từng mảnh dữ liệu bằng Web Crypto API (`PBKDF2-SHA256`, 210.000 vòng lặp, `salt` và `iv` ngẫu nhiên mỗi mảnh + xác thực thứ tự mảnh `AAD`) ngay trên thiết bị.
+- **Tự hủy phiên & Dọn bộ nhớ:** Chia mảnh `63 KB` (an toàn dưới ngưỡng 64 KiB của WebRTC SCTP trên mọi trình duyệt), hiển thị phần trăm và tốc độ (`MB/s`), giải phóng bộ nhớ `Blob` sau khi tải về và hủy phiên ngay khi hoàn tất hoặc đóng tab.
 
 ---
 
@@ -24,34 +22,33 @@
 ```text
 ├── LICENSE              # MIT License
 ├── README.md            # Tài liệu hướng dẫn & tổng hợp tính năng (VI + EN)
-├── server.ts            # Express + WebSocket Relay Server (bản live workspace)
-├── src/                 # Giao diện React + các module crypto, QR, protocol và unit test
-└── sendfile/            # Bộ mã nguồn mở độc lập, không cần bước build
+├── vercel.json          # Cấu hình deploy thẳng lên Vercel (Zero-Config Static P2P)
+├── server.ts            # Optional Express + WebSocket signaling server (chạy local / LAN)
+├── src/                 # Giao diện React Dark Mode tối giản + module WebRTC P2P, Crypto, QR
+└── sendfile/            # Bộ mã nguồn độc lập, không cần bước build
     ├── LICENSE
     ├── README.md
     ├── package.json
     ├── server/
-    │   ├── server.js    # Relay Server bằng Node.js + WebSocket (ws)
-    │   └── worker.js    # Bản tùy chọn cho Cloudflare Workers + Durable Objects
+    │   ├── server.js    # Optional Node.js + WebSocket signaling server
+    │   └── worker.js    # Optional Cloudflare Workers + Durable Objects relay
     └── web/
-        └── index.html   # Single-file Frontend (HTML/CSS/JS thuần)
+        └── index.html   # Single-file Frontend (WebRTC P2P + Web Crypto + QR SVG nội bộ)
 ```
 
 ---
 
-## Cài đặt & Chạy Local / Local Setup
+## Triển khai trên Vercel (Khuyên dùng — 0 cấu hình)
 
-### Chạy bản độc lập (`sendfile/`, không cần build)
+1. Push repo lên GitHub và import vào **Vercel**.
+2. Vercel tự động đọc `vercel.json` (`npm run build` -> `dist/`).
+3. Mở link `https://<ten-du-an>.vercel.app` trên 2 thiết bị bất kỳ (Wi-Fi hoặc 4G) để truyền file/văn bản trực tiếp qua WebRTC P2P.
 
-Yêu cầu: **Node.js 18+**
+> Không cần cấu hình database, không cần biến môi trường, không cần máy chủ WebSocket riêng.
 
-```bash
-cd sendfile
-npm install
-npm start
-```
+---
 
-Mở `http://localhost:3000` trên hai tab hoặc hai thiết bị để sử dụng.
+## Chạy Local hoặc Tự Host / Local & Self-Hosting
 
 ### Chạy bản Workspace gốc
 
@@ -60,35 +57,21 @@ npm install
 npm run dev
 ```
 
----
+### Chạy bản độc lập (`sendfile/`, không cần build)
 
-## Triển khai Cloudflare Workers + Durable Objects
-
-Tạo file `wrangler.toml` trong `sendfile/`:
-
-```toml
-name = "sendfile-relay"
-main = "server/worker.js"
-compatibility_date = "2025-01-01"
-
-[durable_objects]
-bindings = [
-  { name = "RELAY_ROOM", class_name = "RelayRoom" }
-]
-
-[[migrations]]
-tag = "v1"
-new_sqlite_classes = ["RelayRoom"]
-```
-
-Chạy lệnh deploy:
+Yêu cầu / Requirements: **Node.js 18+**
 
 ```bash
 cd sendfile
-npx wrangler deploy
+npm install
+npm start
 ```
 
-Để trỏ `web/index.html` về Worker hoặc domain riêng, cập nhật biến `WS_URL` trong `sendfile/web/index.html` hoặc mở kèm tham số `?relay=wss://<your-domain>/ws`.
+Mở `http://localhost:3000` (hỗ trợ cả chạy mạng nội bộ LAN qua `/ws` lẫn xuyên mạng qua WebRTC P2P).
+
+### Tùy chọn Cloudflare Workers + Durable Objects
+
+Tạo `wrangler.toml` trong `sendfile/` với binding `RELAY_ROOM` trỏ vào `server/worker.js` rồi chạy `npx wrangler deploy`. Có thể truyền `?relay=wss://<your-worker>/ws` nếu muốn ưu tiên signaling riêng.
 
 ---
 

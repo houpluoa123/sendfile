@@ -3,7 +3,6 @@ import {
   CHUNK_SIZE,
   packChunkFrame,
   unpackChunkFrame,
-  type ServerMessage,
   type TransferMeta,
 } from './protocol';
 import {
@@ -13,6 +12,16 @@ import {
   generateCode12,
   unlockE2EEContext,
 } from './crypto';
+import {
+  codeToRoomHash,
+  createPeerId,
+  openSignalMesh,
+  RECEIVER_PEER_PREFIX,
+  RTC_ICE_SERVERS,
+  SENDER_PEER_PREFIX,
+  waitForIceGathering,
+  type SignalMeshHandle,
+} from './p2pSignal';
 
 export interface TransferProgress {
   bytesTransferred: number;
@@ -23,10 +32,21 @@ export interface TransferProgress {
   speedBytesPerSec: number;
 }
 
-export function getWebSocketUrl(): string {
-  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  return `${protocol}//${window.location.host}/ws`;
-}
+type ControlMessage =
+  | { type: 'registered'; code: string }
+  | { type: 'peer_joined' }
+  | { type: 'session_info'; code?: string; hasPassword: boolean; meta: TransferMeta }
+  | { type: 'ready' }
+  | { type: 'chunk_ack'; upToIndex: number }
+  | { type: 'eof' }
+  | { type: 'complete_ack' }
+  | { type: 'cancel'; reason?: string }
+  | { type: 'peer_disconnected'; reason?: string }
+  | { type: 'error'; code: string; message: string };
+
+type ActiveLink =
+  | { kind: 'webrtc'; dc: RTCDataChannel }
+  | { kind: 'ws_fallback'; ws: WebSocket };
 
 export function triggerHaptic(pattern: number | number[] = 12): void {
   if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
@@ -56,6 +76,75 @@ class SpeedMeter {
   }
 }
 
+function isLinkOpen(link: ActiveLink | null): boolean {
+  if (!link) return false;
+  return link.kind === 'webrtc'
+    ? link.dc.readyState === 'open'
+    : link.ws.readyState === WebSocket.OPEN;
+}
+
+function sendLinkJson(link: ActiveLink | null, payload: Record<string, unknown>): void {
+  if (!isLinkOpen(link) || !link) return;
+  try {
+    const raw = JSON.stringify(payload);
+    if (link.kind === 'webrtc') {
+      link.dc.send(raw);
+    } else {
+      link.ws.send(raw);
+    }
+  } catch {
+    // Ignore write error on closing link
+  }
+}
+
+function sendLinkBinary(link: ActiveLink, frame: Uint8Array<ArrayBuffer>): void {
+  if (link.kind === 'webrtc') {
+    link.dc.send(frame);
+  } else {
+    link.ws.send(frame);
+  }
+}
+
+function waitForLinkDrain(link: ActiveLink, isClosed: () => boolean): Promise<void> {
+  const threshold = 512 * 1024;
+  const lowThreshold = 256 * 1024;
+
+  if (link.kind === 'webrtc') {
+    const dc = link.dc;
+    if (dc.bufferedAmount < threshold) return Promise.resolve();
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        clearInterval(pollTimer);
+        dc.removeEventListener('bufferedamountlow', finish);
+        dc.removeEventListener('close', finish);
+        resolve();
+      };
+      dc.bufferedAmountLowThreshold = lowThreshold;
+      dc.addEventListener('bufferedamountlow', finish);
+      dc.addEventListener('close', finish);
+      const pollTimer = setInterval(() => {
+        if (isClosed() || dc.readyState !== 'open' || dc.bufferedAmount < lowThreshold) {
+          finish();
+        }
+      }, 30);
+    });
+  }
+
+  const ws = link.ws;
+  if (ws.bufferedAmount < threshold) return Promise.resolve();
+  return new Promise((resolve) => {
+    const timer = setInterval(() => {
+      if (isClosed() || ws.readyState !== WebSocket.OPEN || ws.bufferedAmount < lowThreshold) {
+        clearInterval(timer);
+        resolve();
+      }
+    }, 20);
+  });
+}
+
 export interface SenderSessionCallbacks {
   onRegistered: (code: string, meta: TransferMeta) => void;
   onPeerJoined: () => void;
@@ -69,10 +158,11 @@ export interface SenderSessionHandle {
 }
 
 /**
- * Starts a Zero-Storage Sender session over WebSocket:
- * - Generates 12-digit code via crypto.getRandomValues (auto-retries on server collision)
- * - Optionally derives AES-256-GCM key via PBKDF2 in browser
- * - Streams 64KB chunks with ACK_WINDOW backpressure so server RAM stays flat
+ * Direct Device-to-Device WebRTC P2P Sender (with zero-storage same-origin /ws standby fallback):
+ * - On Vercel / static hosting: connects via redundant global WSS trackers, establishes a
+ *   direct DTLS-encrypted WebRTC DataChannel, then closes all signaling sockets immediately.
+ * - On self-hosted Node.js / LAN behind strict UDP firewalls: transparently falls back to
+ *   the same-origin /ws Zero-Storage RAM stream without losing the 12-digit code.
  */
 export async function startSenderSession(
   source: { kind: 'file'; file: File } | { kind: 'text'; text: string },
@@ -81,9 +171,18 @@ export async function startSenderSession(
 ): Promise<SenderSessionHandle> {
   let closed = false;
   let completed = false;
-  let ws: WebSocket | null = null;
+  let activeLink: ActiveLink | null = null;
+  let pairedPeerId: string | null = null;
+  let pairedOfferId: string | null = null;
+  let cachedAnswer: RTCSessionDescriptionInit | null = null;
+  let pc: RTCPeerConnection | null = null;
+  let dc: RTCDataChannel | null = null;
+  let signalMesh: SignalMeshHandle | null = null;
+  let keepaliveTimer: ReturnType<typeof setInterval> | null = null;
+  let expiryTimer: ReturnType<typeof setTimeout> | null = null;
   let ackResolver: (() => void) | null = null;
   let lastAckedIndex = -1;
+  let streamingStarted = false;
 
   const trimmedPassword = password.trim();
   const hasPassword = trimmedPassword.length > 0;
@@ -114,18 +213,34 @@ export async function startSenderSession(
     e2ee: e2eeHandshake,
   };
 
-  let collisionAttempts = 0;
-
-  const registerWithFreshCode = (socket: WebSocket) => {
-    const code = generateCode12();
-    socket.send(
-      JSON.stringify({
-        type: 'register',
-        code,
-        hasPassword,
-        meta,
-      })
-    );
+  const cleanup = () => {
+    if (keepaliveTimer) {
+      clearInterval(keepaliveTimer);
+      keepaliveTimer = null;
+    }
+    if (expiryTimer) {
+      clearTimeout(expiryTimer);
+      expiryTimer = null;
+    }
+    signalMesh?.close();
+    signalMesh = null;
+    if (dc) {
+      try {
+        dc.close();
+      } catch {
+        // Ignore
+      }
+      dc = null;
+    }
+    if (pc) {
+      try {
+        pc.close();
+      } catch {
+        // Ignore
+      }
+      pc = null;
+    }
+    activeLink = null;
   };
 
   const waitForAckWindow = (sentIndex: number): Promise<void> => {
@@ -142,27 +257,15 @@ export async function startSenderSession(
     });
   };
 
-  const waitForSocketDrain = (socket: WebSocket): Promise<void> => {
-    if (socket.bufferedAmount < 512 * 1024) return Promise.resolve();
-    return new Promise((resolve) => {
-      const poll = () => {
-        if (closed || socket.readyState !== WebSocket.OPEN || socket.bufferedAmount < 256 * 1024) {
-          resolve();
-        } else {
-          setTimeout(poll, 16);
-        }
-      };
-      setTimeout(poll, 16);
-    });
-  };
-
-  const streamAllChunks = async (socket: WebSocket) => {
+  const streamAllChunks = async (link: ActiveLink) => {
+    if (streamingStarted) return;
+    streamingStarted = true;
     const speedMeter = new SpeedMeter();
     let bytesSent = 0;
 
     try {
       for (let i = 0; i < totalChunks; i++) {
-        if (closed || socket.readyState !== WebSocket.OPEN) return;
+        if (closed || !isLinkOpen(link)) return;
 
         const start = i * CHUNK_SIZE;
         const end = Math.min(start + CHUNK_SIZE, totalBytes);
@@ -178,10 +281,10 @@ export async function startSenderSession(
         const payload = aesKey ? await encryptChunk(aesKey, i, rawChunk) : rawChunk;
         const frame = packChunkFrame(i, payload);
 
-        await waitForSocketDrain(socket);
-        if (closed || socket.readyState !== WebSocket.OPEN) return;
+        await waitForLinkDrain(link, () => closed);
+        if (closed || !isLinkOpen(link)) return;
 
-        socket.send(frame);
+        sendLinkBinary(link, frame);
         bytesSent += rawChunk.byteLength;
         const speed = speedMeter.record(rawChunk.byteLength);
 
@@ -197,12 +300,13 @@ export async function startSenderSession(
         await waitForAckWindow(i);
       }
 
-      if (!closed && socket.readyState === WebSocket.OPEN) {
-        socket.send(JSON.stringify({ type: 'eof' }));
+      if (!closed && isLinkOpen(link)) {
+        sendLinkJson(link, { type: 'eof' });
       }
     } catch (err) {
       if (!closed) {
         closed = true;
+        cleanup();
         callbacks.onError(
           'STREAM_ERROR',
           err instanceof Error ? err.message : 'Failed while streaming chunks.'
@@ -211,48 +315,11 @@ export async function startSenderSession(
     }
   };
 
-  ws = new WebSocket(getWebSocketUrl());
-  ws.binaryType = 'arraybuffer';
-
-  ws.addEventListener('open', () => {
-    if (!closed && ws) {
-      registerWithFreshCode(ws);
-    }
-  });
-
-  ws.addEventListener('message', (event) => {
-    if (closed || typeof event.data !== 'string') return;
-    let msg: ServerMessage;
-    try {
-      msg = JSON.parse(event.data) as ServerMessage;
-    } catch {
-      return;
-    }
-
+  const handleControlMessage = (msg: ControlMessage, link: ActiveLink) => {
+    if (closed) return;
     switch (msg.type) {
-      case 'registered':
-        callbacks.onRegistered(msg.code, meta);
-        break;
-
-      case 'code_collision':
-        collisionAttempts++;
-        if (collisionAttempts > 5) {
-          closed = true;
-          ws?.close();
-          callbacks.onError('COLLISION_LIMIT', 'Could not allocate a unique 12-digit code.');
-        } else if (ws && ws.readyState === WebSocket.OPEN) {
-          registerWithFreshCode(ws);
-        }
-        break;
-
-      case 'peer_joined':
-        callbacks.onPeerJoined();
-        break;
-
       case 'ready':
-        if (ws) {
-          void streamAllChunks(ws);
-        }
+        void streamAllChunks(link);
         break;
 
       case 'chunk_ack':
@@ -265,56 +332,278 @@ export async function startSenderSession(
         closed = true;
         ackResolver?.();
         triggerHaptic([15, 40, 15]);
+        setTimeout(() => cleanup(), 150);
         callbacks.onComplete();
         break;
 
+      case 'cancel':
       case 'peer_disconnected':
         if (!completed) {
           closed = true;
           ackResolver?.();
-          callbacks.onError('PEER_DISCONNECTED', msg.reason);
+          cleanup();
+          callbacks.onError('PEER_DISCONNECTED', msg.reason ?? 'peer_closed');
         }
         break;
 
       case 'error':
+        if (msg.code === 'CODE_IN_USE' && !activeLink) {
+          collisionAttempts++;
+          if (collisionAttempts <= 5) {
+            void startWaitingWithFreshCode();
+            return;
+          }
+        }
         if (!completed) {
           closed = true;
           ackResolver?.();
+          cleanup();
           callbacks.onError(msg.code, msg.message);
         }
         break;
     }
-  });
+  };
 
-  ws.addEventListener('error', () => {
-    if (!closed && !completed) {
-      closed = true;
-      ackResolver?.();
-      callbacks.onError('WS_ERROR', 'WebSocket connection error.');
-    }
-  });
+  const peerId = createPeerId('sender');
+  let collisionAttempts = 0;
 
-  ws.addEventListener('close', () => {
-    if (!closed && !completed) {
-      closed = true;
-      ackResolver?.();
-      callbacks.onError('WS_CLOSED', 'Relay connection closed unexpectedly.');
-    }
-  });
+  const startWaitingWithFreshCode = async () => {
+    if (closed) return;
+    signalMesh?.close();
+    if (keepaliveTimer) clearInterval(keepaliveTimer);
+    if (expiryTimer) clearTimeout(expiryTimer);
+
+    const code = generateCode12();
+    const infoHash = await codeToRoomHash(code);
+    if (closed) return;
+
+    signalMesh = openSignalMesh(infoHash, peerId, 'sender', {
+      onReady: () => {
+        if (closed) return;
+        callbacks.onRegistered(code, meta);
+
+        // Keep presence fresh on signaling relays while waiting
+        keepaliveTimer = setInterval(() => {
+          if (!closed && !activeLink) {
+            signalMesh?.announce();
+          }
+        }, 45_000);
+
+        // Auto-expire waiting room after 10 minutes
+        expiryTimer = setTimeout(() => {
+          if (!closed && !activeLink) {
+            closed = true;
+            cleanup();
+            callbacks.onError('SESSION_EXPIRED', 'Session timed out.');
+          }
+        }, 10 * 60 * 1000);
+      },
+
+      onLocalRelayOpen: (ws) => {
+        if (closed || activeLink) return;
+        // Register standby Zero-Storage RAM fallback ONLY on same-origin /ws (never on public trackers)
+        try {
+          ws.send(JSON.stringify({ type: 'register', code, hasPassword, meta }));
+        } catch {
+          // Ignore
+        }
+      },
+
+      onLocalRelayMessage: (ws, ev) => {
+        if (closed || typeof ev.data !== 'string') return;
+        let msg: ControlMessage;
+        try {
+          msg = JSON.parse(ev.data) as ControlMessage;
+        } catch {
+          return;
+        }
+
+        if (msg.type === 'peer_joined') {
+          if (activeLink) return;
+          // Standby same-origin /ws fallback won (e.g., UDP/ICE blocked on receiver)
+          activeLink = { kind: 'ws_fallback', ws };
+          if (keepaliveTimer) {
+            clearInterval(keepaliveTimer);
+            keepaliveTimer = null;
+          }
+          if (expiryTimer) {
+            clearTimeout(expiryTimer);
+            expiryTimer = null;
+          }
+          signalMesh?.closePublicOnly();
+          if (pc) {
+            try {
+              pc.close();
+            } catch {
+              // Ignore
+            }
+            pc = null;
+            dc = null;
+          }
+          callbacks.onPeerJoined();
+          return;
+        }
+
+        if (activeLink?.kind === 'ws_fallback') {
+          handleControlMessage(msg, activeLink);
+        } else if (msg.type === 'error' && msg.code === 'CODE_IN_USE') {
+          handleControlMessage(msg, { kind: 'ws_fallback', ws });
+        }
+      },
+
+      onLocalRelayClose: () => {
+        if (activeLink?.kind === 'ws_fallback' && !closed && !completed) {
+          closed = true;
+          ackResolver?.();
+          cleanup();
+          callbacks.onError('PEER_DISCONNECTED', 'relay_closed');
+        }
+      },
+
+      onCollision: () => {
+        collisionAttempts++;
+        if (collisionAttempts > 5) {
+          closed = true;
+          cleanup();
+          callbacks.onError('COLLISION_LIMIT', 'Could not allocate a unique 12-digit code.');
+        } else {
+          void startWaitingWithFreshCode();
+        }
+      },
+
+      onOffer: async ({ fromPeerId, offerId, offer }) => {
+        if (closed || activeLink) return;
+        if (!fromPeerId.startsWith(RECEIVER_PEER_PREFIX)) return;
+
+        // If the same receiver retried its offer before DataChannel opened, resend cached answer
+        if (pairedPeerId === fromPeerId && pairedOfferId === offerId && cachedAnswer) {
+          signalMesh?.sendAnswer(fromPeerId, offerId, cachedAnswer);
+          return;
+        }
+        if (pairedPeerId !== null) return;
+
+        pairedPeerId = fromPeerId;
+        pairedOfferId = offerId;
+
+        try {
+          const conn = new RTCPeerConnection({ iceServers: RTC_ICE_SERVERS });
+          pc = conn;
+
+          conn.ondatachannel = (event) => {
+            const channel = event.channel;
+            channel.binaryType = 'arraybuffer';
+            dc = channel;
+
+            channel.onopen = () => {
+              if (closed || activeLink) {
+                channel.close();
+                return;
+              }
+              const link: ActiveLink = { kind: 'webrtc', dc: channel };
+              activeLink = link;
+
+              // Direct P2P link established -> drop ALL signaling & standby sockets immediately
+              if (keepaliveTimer) {
+                clearInterval(keepaliveTimer);
+                keepaliveTimer = null;
+              }
+              if (expiryTimer) {
+                clearTimeout(expiryTimer);
+                expiryTimer = null;
+              }
+              signalMesh?.close();
+              signalMesh = null;
+
+              callbacks.onPeerJoined();
+              sendLinkJson(link, { type: 'session_info', hasPassword, meta });
+            };
+
+            channel.onmessage = (ev) => {
+              if (closed || typeof ev.data !== 'string' || activeLink?.kind !== 'webrtc') return;
+              let msg: ControlMessage;
+              try {
+                msg = JSON.parse(ev.data) as ControlMessage;
+              } catch {
+                return;
+              }
+              handleControlMessage(msg, activeLink);
+            };
+
+            channel.onclose = () => {
+              if (activeLink?.kind === 'webrtc' && !closed && !completed) {
+                closed = true;
+                ackResolver?.();
+                cleanup();
+                callbacks.onError('PEER_DISCONNECTED', 'peer_closed');
+              }
+            };
+
+            channel.onerror = () => {
+              if (activeLink?.kind === 'webrtc' && !closed && !completed) {
+                closed = true;
+                ackResolver?.();
+                cleanup();
+                callbacks.onError('PEER_DISCONNECTED', 'channel_error');
+              }
+            };
+          };
+
+          conn.onconnectionstatechange = () => {
+            if (
+              activeLink?.kind === 'webrtc' &&
+              !closed &&
+              !completed &&
+              (conn.connectionState === 'failed' || conn.connectionState === 'disconnected')
+            ) {
+              closed = true;
+              ackResolver?.();
+              cleanup();
+              callbacks.onError('PEER_DISCONNECTED', 'p2p_disconnected');
+            }
+          };
+
+          await conn.setRemoteDescription(new RTCSessionDescription(offer));
+          const answer = await conn.createAnswer();
+          await conn.setLocalDescription(answer);
+          await waitForIceGathering(conn, 2_000);
+
+          if (!closed && !activeLink && conn.localDescription) {
+            cachedAnswer = {
+              type: conn.localDescription.type,
+              sdp: conn.localDescription.sdp,
+            };
+            signalMesh?.sendAnswer(fromPeerId, offerId, cachedAnswer);
+          }
+        } catch {
+          if (!closed && !activeLink) {
+            pairedPeerId = null;
+            pairedOfferId = null;
+            cachedAnswer = null;
+            pc?.close();
+            pc = null;
+          }
+        }
+      },
+
+      onAllFailed: () => {
+        if (!closed && !completed && !activeLink) {
+          closed = true;
+          cleanup();
+          callbacks.onError('WS_ERROR', 'All signaling relays unreachable.');
+        }
+      },
+    });
+  };
+
+  await startWaitingWithFreshCode();
 
   return {
     cancel: () => {
       if (closed) return;
       closed = true;
       ackResolver?.();
-      if (ws && ws.readyState === WebSocket.OPEN) {
-        try {
-          ws.send(JSON.stringify({ type: 'cancel', reason: 'sender_cancelled' }));
-        } catch {
-          // Ignore
-        }
-      }
-      ws?.close(1000, 'sender_cancelled');
+      sendLinkJson(activeLink, { type: 'cancel', reason: 'sender_cancelled' });
+      cleanup();
     },
   };
 }
@@ -322,7 +611,11 @@ export async function startSenderSession(
 export interface ReceiverSessionCallbacks {
   onSessionInfo: (meta: TransferMeta, hasPassword: boolean) => void;
   onProgress: (progress: TransferProgress) => void;
-  onComplete: (result: { kind: 'file'; blob: Blob; meta: TransferMeta } | { kind: 'text'; text: string; meta: TransferMeta }) => void;
+  onComplete: (
+    result:
+      | { kind: 'file'; blob: Blob; meta: TransferMeta }
+      | { kind: 'text'; text: string; meta: TransferMeta }
+  ) => void;
   onError: (code: string, message: string) => void;
 }
 
@@ -332,10 +625,11 @@ export interface ReceiverSessionHandle {
 }
 
 /**
- * Starts a Zero-Storage Receiver session over WebSocket:
- * - Joins the 12-digit code
- * - If password-protected, verifies password locally via PBKDF2 + AES-GCM verifier before requesting stream
- * - Receives & decrypts 64KB chunks sequentially in order, sends periodic chunk_ack, and finalizes Blob/Text
+ * Direct Device-to-Device WebRTC P2P Receiver (with automatic zero-storage /ws fallback):
+ * - Primary: Connects directly to Sender via SHA-256 room hash & WebRTC DataChannel.
+ * - Fallback: If UDP/ICE is blocked (0 ICE candidates or ICE failure) and same-origin /ws
+ *   is running, seamlessly falls back to the Zero-Storage RAM WebSocket stream.
+ * - Decrypts chunks locally with Web Crypto API and frees raw chunk buffers immediately on finalize.
  */
 export function startReceiverSession(
   code12: string,
@@ -343,9 +637,19 @@ export function startReceiverSession(
 ): ReceiverSessionHandle {
   let closed = false;
   let completed = false;
+  let answerApplied = false;
+  let fallbackTriggered = false;
+  let activeLink: ActiveLink | null = null;
   let sessionMeta: TransferMeta | null = null;
   let sessionHasPassword = false;
   let aesKey: CryptoKey | null = null;
+
+  let pc: RTCPeerConnection | null = null;
+  let dc: RTCDataChannel | null = null;
+  let signalMesh: SignalMeshHandle | null = null;
+  let retryTimer: ReturnType<typeof setInterval> | null = null;
+  let iceFallbackTimer: ReturnType<typeof setTimeout> | null = null;
+  let notFoundTimer: ReturnType<typeof setTimeout> | null = null;
 
   const chunks: Uint8Array<ArrayBuffer>[] = [];
   let expectedChunkIndex = 0;
@@ -354,8 +658,43 @@ export function startReceiverSession(
   let processingChain = Promise.resolve();
   const speedMeter = new SpeedMeter();
 
-  const ws = new WebSocket(getWebSocketUrl());
-  ws.binaryType = 'arraybuffer';
+  const clearTimers = () => {
+    if (retryTimer) {
+      clearInterval(retryTimer);
+      retryTimer = null;
+    }
+    if (iceFallbackTimer) {
+      clearTimeout(iceFallbackTimer);
+      iceFallbackTimer = null;
+    }
+    if (notFoundTimer) {
+      clearTimeout(notFoundTimer);
+      notFoundTimer = null;
+    }
+  };
+
+  const cleanup = () => {
+    clearTimers();
+    signalMesh?.close();
+    signalMesh = null;
+    if (dc) {
+      try {
+        dc.close();
+      } catch {
+        // Ignore
+      }
+      dc = null;
+    }
+    if (pc) {
+      try {
+        pc.close();
+      } catch {
+        // Ignore
+      }
+      pc = null;
+    }
+    activeLink = null;
+  };
 
   const maybeFinalize = () => {
     if (closed || completed || !eofReceived || !sessionMeta) return;
@@ -364,13 +703,13 @@ export function startReceiverSession(
     completed = true;
     closed = true;
 
-    if (ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify({ type: 'complete_ack' }));
-    }
-
+    sendLinkJson(activeLink, { type: 'complete_ack' });
     triggerHaptic([15, 40, 15]);
 
-    if (sessionMeta.kind === 'text') {
+    const finalMeta = sessionMeta;
+    setTimeout(() => cleanup(), 150);
+
+    if (finalMeta.kind === 'text') {
       const total = chunks.reduce((sum, c) => sum + c.byteLength, 0);
       const merged = new Uint8Array(total);
       let offset = 0;
@@ -378,79 +717,33 @@ export function startReceiverSession(
         merged.set(c, offset);
         offset += c.byteLength;
       }
-      chunks.length = 0; // Release chunk memory immediately
+      chunks.length = 0;
       const text = new TextDecoder().decode(merged);
-      callbacks.onComplete({ kind: 'text', text, meta: sessionMeta });
+      callbacks.onComplete({ kind: 'text', text, meta: finalMeta });
     } else {
       const blob = new Blob(chunks, {
-        type: sessionMeta.mimeType || 'application/octet-stream',
+        type: finalMeta.mimeType || 'application/octet-stream',
       });
-      chunks.length = 0; // Release chunk array references once Blob owns the data
-      callbacks.onComplete({ kind: 'file', blob, meta: sessionMeta });
+      chunks.length = 0;
+      callbacks.onComplete({ kind: 'file', blob, meta: finalMeta });
     }
   };
 
-  ws.addEventListener('open', () => {
-    if (!closed) {
-      ws.send(JSON.stringify({ type: 'join', code: code12 }));
-    }
-  });
-
-  ws.addEventListener('message', (event) => {
-    if (closed) return;
-
-    if (typeof event.data === 'string') {
-      let msg: ServerMessage;
-      try {
-        msg = JSON.parse(event.data) as ServerMessage;
-      } catch {
-        return;
-      }
-
-      switch (msg.type) {
-        case 'session_info':
-          sessionMeta = msg.meta;
-          sessionHasPassword = msg.hasPassword;
-          callbacks.onSessionInfo(msg.meta, msg.hasPassword);
-          break;
-
-        case 'eof':
-          eofReceived = true;
-          processingChain = processingChain.then(() => maybeFinalize());
-          break;
-
-        case 'peer_disconnected':
-          if (!completed) {
-            closed = true;
-            callbacks.onError('PEER_DISCONNECTED', msg.reason);
-          }
-          break;
-
-        case 'error':
-          if (!completed) {
-            closed = true;
-            callbacks.onError(msg.code, msg.message);
-          }
-          break;
-      }
-      return;
-    }
-
-    // Binary chunk frame -> process strictly in arrival order
-    const rawBuffer = event.data as ArrayBuffer;
+  const handleIncomingBinary = (rawBuffer: ArrayBuffer, link: ActiveLink) => {
     processingChain = processingChain.then(async () => {
       if (closed || !sessionMeta) return;
       try {
         const { chunkIndex, payload } = unpackChunkFrame(rawBuffer);
         if (chunkIndex !== expectedChunkIndex) {
-          throw new Error(`Out-of-order chunk received (expected ${expectedChunkIndex}, got ${chunkIndex}).`);
+          throw new Error(
+            `Out-of-order chunk received (expected ${expectedChunkIndex}, got ${chunkIndex}).`
+          );
         }
 
         const plainBytes = aesKey
           ? await decryptChunk(aesKey, chunkIndex, payload)
           : payload;
 
-        // Copy into tightly-sized ArrayBuffer to avoid retaining oversized WS buffers
         const copy = new Uint8Array(new ArrayBuffer(plainBytes.byteLength));
         copy.set(plainBytes);
         chunks.push(copy);
@@ -471,20 +764,20 @@ export function startReceiverSession(
           speedBytesPerSec: speed,
         });
 
-        // Send sliding-window ACK to sender
         if (
-          ws.readyState === WebSocket.OPEN &&
+          isLinkOpen(link) &&
           (expectedChunkIndex % Math.max(1, Math.floor(ACK_WINDOW / 2)) === 0 ||
             expectedChunkIndex === sessionMeta.totalChunks)
         ) {
-          ws.send(JSON.stringify({ type: 'chunk_ack', upToIndex: chunkIndex }));
+          sendLinkJson(link, { type: 'chunk_ack', upToIndex: chunkIndex });
         }
 
         maybeFinalize();
       } catch (err) {
         if (!closed) {
           closed = true;
-          ws.close(1008, 'decryption_failed');
+          chunks.length = 0;
+          cleanup();
           callbacks.onError(
             'DECRYPT_ERROR',
             err instanceof Error ? err.message : 'Chunk decryption or integrity check failed.'
@@ -492,48 +785,281 @@ export function startReceiverSession(
         }
       }
     });
-  });
+  };
 
-  ws.addEventListener('error', () => {
-    if (!closed && !completed) {
-      closed = true;
-      callbacks.onError('WS_ERROR', 'WebSocket connection error.');
-    }
-  });
+  const handleIncomingControl = (msg: ControlMessage) => {
+    if (closed) return;
+    switch (msg.type) {
+      case 'session_info':
+        clearTimers();
+        sessionMeta = msg.meta;
+        sessionHasPassword = msg.hasPassword;
+        callbacks.onSessionInfo(msg.meta, msg.hasPassword);
+        break;
 
-  ws.addEventListener('close', () => {
-    if (!closed && !completed) {
-      closed = true;
-      callbacks.onError('WS_CLOSED', 'Relay connection closed unexpectedly.');
+      case 'eof':
+        eofReceived = true;
+        processingChain = processingChain.then(() => maybeFinalize());
+        break;
+
+      case 'cancel':
+      case 'peer_disconnected':
+        if (!completed) {
+          closed = true;
+          chunks.length = 0;
+          cleanup();
+          callbacks.onError('PEER_DISCONNECTED', msg.reason ?? 'peer_closed');
+        }
+        break;
+
+      case 'error':
+        if (!completed) {
+          closed = true;
+          chunks.length = 0;
+          cleanup();
+          callbacks.onError(msg.code, msg.message);
+        }
+        break;
     }
-  });
+  };
+
+  const tryActivateLocalWsFallback = (): boolean => {
+    if (closed || activeLink || fallbackTriggered) return false;
+    const localWs = signalMesh?.getLocalRelaySocket();
+    if (!localWs) return false;
+
+    fallbackTriggered = true;
+    clearTimers();
+    signalMesh?.closePublicOnly();
+    if (pc) {
+      try {
+        pc.close();
+      } catch {
+        // Ignore
+      }
+      pc = null;
+      dc = null;
+    }
+
+    activeLink = { kind: 'ws_fallback', ws: localWs };
+    sendLinkJson(activeLink, { type: 'join', code: code12 });
+    return true;
+  };
+
+  const init = async () => {
+    try {
+      const infoHash = await codeToRoomHash(code12);
+      if (closed) return;
+
+      const peerId = createPeerId('receiver');
+      // Strict 20-char offer_id required by tracker.webtorrent.dev and standard WebTorrent trackers
+      const offerId = createPeerId('receiver');
+
+      const conn = new RTCPeerConnection({ iceServers: RTC_ICE_SERVERS });
+      pc = conn;
+
+      const channel = conn.createDataChannel('sendfile', { ordered: true });
+      channel.binaryType = 'arraybuffer';
+      dc = channel;
+
+      channel.onopen = () => {
+        if (closed || activeLink) {
+          channel.close();
+          return;
+        }
+        activeLink = { kind: 'webrtc', dc: channel };
+        clearTimers();
+        // Direct P2P channel is live -> close ALL signaling sockets immediately
+        signalMesh?.close();
+        signalMesh = null;
+      };
+
+      channel.onmessage = (event) => {
+        if (closed || activeLink?.kind !== 'webrtc') return;
+        if (typeof event.data === 'string') {
+          let msg: ControlMessage;
+          try {
+            msg = JSON.parse(event.data) as ControlMessage;
+          } catch {
+            return;
+          }
+          handleIncomingControl(msg);
+          return;
+        }
+        handleIncomingBinary(event.data as ArrayBuffer, activeLink);
+      };
+
+      channel.onclose = () => {
+        if (activeLink?.kind === 'webrtc' && !closed && !completed) {
+          closed = true;
+          chunks.length = 0;
+          cleanup();
+          callbacks.onError('PEER_DISCONNECTED', 'peer_closed');
+        }
+      };
+
+      conn.onconnectionstatechange = () => {
+        if (closed || completed) return;
+        if (conn.connectionState === 'failed') {
+          if (!activeLink && tryActivateLocalWsFallback()) {
+            return;
+          }
+          if (activeLink?.kind === 'webrtc') {
+            closed = true;
+            chunks.length = 0;
+            cleanup();
+            callbacks.onError('PEER_DISCONNECTED', 'p2p_disconnected');
+          }
+        } else if (conn.connectionState === 'disconnected' && activeLink?.kind === 'webrtc') {
+          closed = true;
+          chunks.length = 0;
+          cleanup();
+          callbacks.onError('PEER_DISCONNECTED', 'p2p_disconnected');
+        }
+      };
+
+      const offer = await conn.createOffer();
+      await conn.setLocalDescription(offer);
+      const hasIceCandidates = await waitForIceGathering(conn, 2_000);
+      if (closed || !conn.localDescription) return;
+
+      const bundledOffer: RTCSessionDescriptionInit = {
+        type: conn.localDescription.type,
+        sdp: conn.localDescription.sdp,
+      };
+
+      signalMesh = openSignalMesh(infoHash, peerId, 'receiver', {
+        onLocalRelayOpen: () => {
+          // If local UDP/ICE emitted zero candidates, switch instantly to same-origin Zero-Storage /ws
+          if (!hasIceCandidates && !activeLink && !closed) {
+            tryActivateLocalWsFallback();
+          }
+        },
+
+        onLocalRelayMessage: (_ws, ev) => {
+          if (closed || activeLink?.kind !== 'ws_fallback') return;
+          if (typeof ev.data === 'string') {
+            let msg: ControlMessage;
+            try {
+              msg = JSON.parse(ev.data) as ControlMessage;
+            } catch {
+              return;
+            }
+            handleIncomingControl(msg);
+            return;
+          }
+          handleIncomingBinary(ev.data as ArrayBuffer, activeLink);
+        },
+
+        onLocalRelayClose: () => {
+          if (activeLink?.kind === 'ws_fallback' && !closed && !completed) {
+            closed = true;
+            chunks.length = 0;
+            cleanup();
+            callbacks.onError('PEER_DISCONNECTED', 'relay_closed');
+          }
+        },
+
+        onReady: () => {
+          if (closed || answerApplied || activeLink) return;
+
+          if (!hasIceCandidates && tryActivateLocalWsFallback()) {
+            return;
+          }
+
+          signalMesh?.announce({
+            offers: [{ offer_id: offerId, offer: bundledOffer }],
+          });
+
+          // Retry offer announce every 2.5s in case sender creates code slightly after receiver
+          retryTimer = setInterval(() => {
+            if (!closed && !answerApplied && !activeLink) {
+              signalMesh?.announce({
+                offers: [{ offer_id: offerId, offer: bundledOffer }],
+              });
+            }
+          }, 2_500);
+
+          // If no sender responds within 15s, report clear SESSION_NOT_FOUND
+          notFoundTimer = setTimeout(() => {
+            if (!closed && !activeLink) {
+              if (tryActivateLocalWsFallback()) return;
+              closed = true;
+              cleanup();
+              callbacks.onError('SESSION_NOT_FOUND', 'Code not found or sender not ready.');
+            }
+          }, 15_000);
+        },
+
+        onAnswer: async ({ fromPeerId, offerId: ansOfferId, answer }) => {
+          if (closed || answerApplied || activeLink) return;
+          if (!fromPeerId.startsWith(SENDER_PEER_PREFIX)) return;
+          if (ansOfferId !== offerId) return;
+
+          answerApplied = true;
+          if (retryTimer) {
+            clearInterval(retryTimer);
+            retryTimer = null;
+          }
+
+          try {
+            await conn.setRemoteDescription(new RTCSessionDescription(answer));
+
+            // If direct WebRTC ICE stalls behind strict NAT, try same-origin /ws fallback after 4s
+            iceFallbackTimer = setTimeout(() => {
+              if (!closed && !activeLink) {
+                tryActivateLocalWsFallback();
+              }
+            }, 4_000);
+          } catch {
+            if (!closed && !tryActivateLocalWsFallback()) {
+              closed = true;
+              cleanup();
+              callbacks.onError('WS_ERROR', 'Failed to establish WebRTC P2P connection.');
+            }
+          }
+        },
+
+        onAllFailed: () => {
+          if (!closed && !completed && !activeLink) {
+            closed = true;
+            cleanup();
+            callbacks.onError('WS_ERROR', 'All signaling relays unreachable.');
+          }
+        },
+      });
+    } catch (err) {
+      if (!closed) {
+        closed = true;
+        cleanup();
+        callbacks.onError(
+          'WS_ERROR',
+          err instanceof Error ? err.message : 'Failed to initialize WebRTC.'
+        );
+      }
+    }
+  };
+
+  void init();
 
   return {
     unlockAndStart: async (password?: string): Promise<boolean> => {
-      if (closed || !sessionMeta) return false;
+      if (closed || !sessionMeta || !isLinkOpen(activeLink)) return false;
       if (sessionHasPassword) {
         if (!password || !sessionMeta.e2ee) return false;
         const derived = await unlockE2EEContext(password.trim(), sessionMeta.e2ee);
         if (!derived) return false;
         aesKey = derived;
       }
-      if (ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({ type: 'ready' }));
-        return true;
-      }
-      return false;
+      sendLinkJson(activeLink, { type: 'ready' });
+      return true;
     },
     cancel: () => {
       if (closed) return;
       closed = true;
-      if (ws.readyState === WebSocket.OPEN) {
-        try {
-          ws.send(JSON.stringify({ type: 'cancel', reason: 'receiver_cancelled' }));
-        } catch {
-          // Ignore
-        }
-      }
-      ws.close(1000, 'receiver_cancelled');
+      chunks.length = 0;
+      sendLinkJson(activeLink, { type: 'cancel', reason: 'receiver_cancelled' });
+      cleanup();
     },
   };
 }

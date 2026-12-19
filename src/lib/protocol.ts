@@ -1,5 +1,5 @@
-export const CHUNK_SIZE = 64 * 1024; // 64KB per WebSocket frame
-export const ACK_WINDOW = 8; // Acknowledge every 8 chunks (512KB) for zero-bloat backpressure
+export const CHUNK_SIZE = 63 * 1024; // 63KB payload so +32B E2EE framing stays under 64KiB WebRTC SCTP limit
+export const ACK_WINDOW = 8; // Acknowledge every 8 chunks for flat memory backpressure
 export const CODE_LENGTH = 12;
 export const MAX_WS_PAYLOAD = 256 * 1024; // 256KB hard cap per WS message
 

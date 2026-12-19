@@ -126,6 +126,8 @@ function validateMeta(meta: unknown, hasPassword: boolean): meta is TransferMeta
 
 export class ZeroStorageRelayHub {
   private readonly sessions = new Map<string, RelaySession>();
+  private readonly p2pSwarms = new Map<string, Map<string, WebSocket>>();
+  private readonly socketSwarm = new WeakMap<WebSocket, { infoHash: string; peerId: string }>();
   private readonly socketMeta = new WeakMap<WebSocket, SocketMeta>();
   private readonly registerLimiter: SlidingWindowLimiter;
   private readonly joinLimiter: SlidingWindowLimiter;
@@ -171,9 +173,103 @@ export class ZeroStorageRelayHub {
     for (const code of Array.from(this.sessions.keys())) {
       this.destroySession(code, 'server_shutdown', false);
     }
+    this.p2pSwarms.clear();
     return new Promise((resolve) => {
       this.wss.close(() => resolve());
     });
+  }
+
+  private leaveP2PSwarm(ws: WebSocket): void {
+    const info = this.socketSwarm.get(ws);
+    if (!info) return;
+    this.socketSwarm.delete(ws);
+    const swarm = this.p2pSwarms.get(info.infoHash);
+    if (!swarm) return;
+    if (swarm.get(info.peerId) === ws) {
+      swarm.delete(info.peerId);
+    }
+    if (swarm.size === 0) {
+      this.p2pSwarms.delete(info.infoHash);
+    }
+  }
+
+  private handleP2PAnnounce(ws: WebSocket, rawMsg: Record<string, unknown>): void {
+    const infoHash = rawMsg.info_hash;
+    const peerId = rawMsg.peer_id;
+    if (typeof infoHash !== 'string' || infoHash.length !== 20) return;
+    if (typeof peerId !== 'string' || peerId.length !== 20) return;
+
+    let swarm = this.p2pSwarms.get(infoHash);
+    if (!swarm) {
+      swarm = new Map();
+      this.p2pSwarms.set(infoHash, swarm);
+    }
+
+    // Detect duplicate sender registration for collision protection
+    const isNewSender = peerId.startsWith('-SFS100-') && !swarm.has(peerId);
+    const hasExistingSender = Array.from(swarm.keys()).some(
+      (id) => id.startsWith('-SFS100-') && id !== peerId
+    );
+    if (isNewSender && hasExistingSender) {
+      ws.send(
+        JSON.stringify({
+          action: 'announce',
+          info_hash: infoHash,
+          incomplete: swarm.size + 1,
+          collision: true,
+        })
+      );
+      return;
+    }
+
+    swarm.set(peerId, ws);
+    this.socketSwarm.set(ws, { infoHash, peerId });
+
+    // Forward answer to specific peer
+    if (rawMsg.answer && typeof rawMsg.to_peer_id === 'string' && typeof rawMsg.offer_id === 'string') {
+      const target = swarm.get(rawMsg.to_peer_id);
+      if (target && target.readyState === WebSocket.OPEN) {
+        target.send(
+          JSON.stringify({
+            action: 'announce',
+            info_hash: infoHash,
+            peer_id: peerId,
+            offer_id: rawMsg.offer_id,
+            answer: rawMsg.answer,
+          })
+        );
+      }
+      return;
+    }
+
+    // Forward offers to other peers currently in swarm
+    if (Array.isArray(rawMsg.offers)) {
+      for (const [otherId, otherWs] of swarm.entries()) {
+        if (otherId === peerId || otherWs.readyState !== WebSocket.OPEN) continue;
+        const first = rawMsg.offers[0] as { offer_id?: string; offer?: unknown } | undefined;
+        if (first && typeof first.offer_id === 'string' && first.offer) {
+          otherWs.send(
+            JSON.stringify({
+              action: 'announce',
+              info_hash: infoHash,
+              peer_id: peerId,
+              offer_id: first.offer_id,
+              offer: first.offer,
+            })
+          );
+        }
+      }
+    }
+
+    ws.send(
+      JSON.stringify({
+        action: 'announce',
+        info_hash: infoHash,
+        complete: 0,
+        incomplete: swarm.size,
+        interval: 60,
+      })
+    );
   }
 
   private handleConnection(ws: WebSocket, req: IncomingMessage): void {
@@ -199,12 +295,14 @@ export class ZeroStorageRelayHub {
     });
 
     ws.on('close', () => {
+      this.leaveP2PSwarm(ws);
       if (meta.code) {
         this.destroySession(meta.code, 'peer_closed', true, ws);
       }
     });
 
     ws.on('error', () => {
+      this.leaveP2PSwarm(ws);
       if (meta.code) {
         this.destroySession(meta.code, 'socket_error', true, ws);
       }
@@ -243,19 +341,25 @@ export class ZeroStorageRelayHub {
   }
 
   private handleControlMessage(ws: WebSocket, meta: SocketMeta, raw: RawData): void {
-    let msg: ClientMessage;
+    let parsed: Record<string, unknown>;
     try {
       const text = typeof raw === 'string' ? raw : raw.toString('utf8');
-      if (text.length > 32 * 1024) {
+      if (text.length > 64 * 1024) {
         safeSendJson(ws, { type: 'error', code: 'PAYLOAD_TOO_LARGE', message: 'Control frame too large.' });
         return;
       }
-      msg = JSON.parse(text) as ClientMessage;
+      parsed = JSON.parse(text) as Record<string, unknown>;
     } catch {
       safeSendJson(ws, { type: 'error', code: 'INVALID_JSON', message: 'Malformed JSON message.' });
       return;
     }
 
+    if (parsed && parsed.action === 'announce') {
+      this.handleP2PAnnounce(ws, parsed);
+      return;
+    }
+
+    const msg = parsed as unknown as ClientMessage;
     if (!msg || typeof msg.type !== 'string') {
       safeSendJson(ws, { type: 'error', code: 'INVALID_MESSAGE', message: 'Missing message type.' });
       return;

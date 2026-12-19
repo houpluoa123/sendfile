@@ -195,6 +195,57 @@ const wss = new WebSocketServer({
   perMessageDeflate: false,
 });
 
+const p2pSwarms = new Map();
+const socketSwarm = new WeakMap();
+
+function leaveP2PSwarm(ws) {
+  const info = socketSwarm.get(ws);
+  if (!info) return;
+  socketSwarm.delete(ws);
+  const swarm = p2pSwarms.get(info.infoHash);
+  if (!swarm) return;
+  if (swarm.get(info.peerId) === ws) swarm.delete(info.peerId);
+  if (swarm.size === 0) p2pSwarms.delete(info.infoHash);
+}
+
+function handleP2PAnnounce(ws, msg) {
+  const infoHash = msg.info_hash;
+  const peerId = msg.peer_id;
+  if (typeof infoHash !== 'string' || infoHash.length !== 20) return;
+  if (typeof peerId !== 'string' || peerId.length !== 20) return;
+
+  let swarm = p2pSwarms.get(infoHash);
+  if (!swarm) {
+    swarm = new Map();
+    p2pSwarms.set(infoHash, swarm);
+  }
+  const isNewSender = peerId.startsWith('-SFS100-') && !swarm.has(peerId);
+  const hasExistingSender = Array.from(swarm.keys()).some((id) => id.startsWith('-SFS100-') && id !== peerId);
+  if (isNewSender && hasExistingSender) {
+    sendJson(ws, { action: 'announce', info_hash: infoHash, incomplete: swarm.size + 1, collision: true });
+    return;
+  }
+
+  swarm.set(peerId, ws);
+  socketSwarm.set(ws, { infoHash, peerId });
+
+  if (msg.answer && typeof msg.to_peer_id === 'string' && typeof msg.offer_id === 'string') {
+    const target = swarm.get(msg.to_peer_id);
+    sendJson(target, { action: 'announce', info_hash: infoHash, peer_id: peerId, offer_id: msg.offer_id, answer: msg.answer });
+    return;
+  }
+
+  if (Array.isArray(msg.offers) && msg.offers[0]) {
+    const first = msg.offers[0];
+    for (const [otherId, otherWs] of swarm.entries()) {
+      if (otherId === peerId) continue;
+      sendJson(otherWs, { action: 'announce', info_hash: infoHash, peer_id: peerId, offer_id: first.offer_id, offer: first.offer });
+    }
+  }
+
+  sendJson(ws, { action: 'announce', info_hash: infoHash, complete: 0, incomplete: swarm.size, interval: 60 });
+}
+
 wss.on('connection', (ws, req) => {
   const client = {
     ip: getClientIp(req),
@@ -235,13 +286,18 @@ wss.on('connection', (ws, req) => {
     let msg;
     try {
       const str = data.toString('utf8');
-      if (str.length > 32 * 1024) {
+      if (str.length > 64 * 1024) {
         sendJson(ws, { type: 'error', code: 'PAYLOAD_TOO_LARGE', message: 'Control frame too large.' });
         return;
       }
       msg = JSON.parse(str);
     } catch {
       sendJson(ws, { type: 'error', code: 'INVALID_JSON', message: 'Malformed JSON payload.' });
+      return;
+    }
+
+    if (msg && msg.action === 'announce') {
+      handleP2PAnnounce(ws, msg);
       return;
     }
 
@@ -387,10 +443,12 @@ wss.on('connection', (ws, req) => {
   });
 
   ws.on('close', () => {
+    leaveP2PSwarm(ws);
     if (client.code) destroySession(client.code, 'peer_closed', true, ws);
   });
 
   ws.on('error', () => {
+    leaveP2PSwarm(ws);
     if (client.code) destroySession(client.code, 'socket_error', true, ws);
   });
 });
@@ -429,6 +487,7 @@ sweepInterval.unref();
 
 const shutdown = () => {
   clearInterval(sweepInterval);
+  p2pSwarms.clear();
   for (const code of Array.from(sessions.keys())) {
     destroySession(code, 'server_shutdown', false);
   }
