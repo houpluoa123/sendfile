@@ -5,6 +5,7 @@ import { fileURLToPath } from 'url';
 import express from 'express';
 import { createServer as createViteServer } from 'vite';
 import { ZeroStorageRelayHub } from './src/server/relayHub';
+import { resolveIceServers } from './src/server/iceConfig';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -27,6 +28,13 @@ async function startServer() {
   // Health endpoint for deployment probes (no sensitive data)
   app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok', zeroStorage: true });
+  });
+
+  // Ephemeral ICE/TURN server resolver (keeps TURN API tokens strictly on server)
+  app.get('/api/ice', async (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store, max-age=0');
+    const result = await resolveIceServers(process.env);
+    res.json(result);
   });
 
   const httpServer = http.createServer(app);

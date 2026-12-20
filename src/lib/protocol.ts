@@ -20,12 +20,14 @@ export interface TransferMeta {
   totalChunks: number;
   chunkSize: number;
   e2ee?: E2EEHandshake;
+  ecdhPub?: string; // Base64 raw P-256 ephemeral public key for forward secrecy
+  authChallenge?: string; // Base64 16-byte random challenge verified by sender before streaming
 }
 
 export type ClientMessage =
   | { type: 'register'; code: string; hasPassword: boolean; meta: TransferMeta }
   | { type: 'join'; code: string }
-  | { type: 'ready' }
+  | { type: 'ready'; ecdhPub?: string; proof?: string }
   | { type: 'chunk_ack'; upToIndex: number }
   | { type: 'eof' }
   | { type: 'complete_ack' }
@@ -37,7 +39,7 @@ export type ServerMessage =
   | { type: 'code_collision'; code: string }
   | { type: 'peer_joined' }
   | { type: 'session_info'; code: string; hasPassword: boolean; meta: TransferMeta }
-  | { type: 'ready' }
+  | { type: 'ready'; ecdhPub?: string; proof?: string }
   | { type: 'chunk_ack'; upToIndex: number }
   | { type: 'eof' }
   | { type: 'complete_ack' }

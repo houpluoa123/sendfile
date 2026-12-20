@@ -230,3 +230,185 @@ export async function decryptChunk(
   );
   return new Uint8Array(plainBuffer);
 }
+
+const STRONG_PW_ALPHABET =
+  'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&*-_';
+
+/**
+ * Generates an unbiased, high-entropy password (~96 bits at 16 chars)
+ * using crypto.getRandomValues with rejection sampling.
+ */
+export function generateStrongPassword(length = 16): string {
+  const cryptoApi = getCrypto();
+  const maxUnbiased = Math.floor(256 / STRONG_PW_ALPHABET.length) * STRONG_PW_ALPHABET.length;
+  const out: string[] = [];
+  const buf = new Uint8Array(32);
+
+  while (out.length < length) {
+    cryptoApi.getRandomValues(buf);
+    for (let i = 0; i < buf.length && out.length < length; i++) {
+      if (buf[i] < maxUnbiased) {
+        out.push(STRONG_PW_ALPHABET[buf[i] % STRONG_PW_ALPHABET.length]);
+      }
+    }
+  }
+  return out.join('');
+}
+
+/**
+ * Generates a fresh 16-byte random Base64 authentication challenge for sender-side proof verification.
+ */
+export function generateAuthChallenge(): string {
+  const buf = new Uint8Array(new ArrayBuffer(16));
+  getCrypto().getRandomValues(buf);
+  return bytesToBase64(buf);
+}
+
+/**
+ * Generates an ephemeral ECDH P-256 keypair for Perfect Forward Secrecy on every transfer.
+ */
+export async function generateEcdhKeyPair(): Promise<{
+  keyPair: CryptoKeyPair;
+  publicKeyB64: string;
+}> {
+  const cryptoApi = getCrypto();
+  const keyPair = await cryptoApi.subtle.generateKey(
+    { name: 'ECDH', namedCurve: 'P-256' },
+    false,
+    ['deriveBits']
+  );
+  const rawPub = await cryptoApi.subtle.exportKey('raw', keyPair.publicKey);
+  return {
+    keyPair,
+    publicKeyB64: bytesToBase64(new Uint8Array(rawPub)),
+  };
+}
+
+/**
+ * Derives 32 raw key bytes from a user password + salt via PBKDF2-SHA256 so they
+ * can be cryptographically combined with ephemeral ECDH bits via HKDF-SHA256.
+ */
+export async function derivePasswordBits(
+  password: string,
+  salt: Uint8Array,
+  iterations = PBKDF2_ITERATIONS
+): Promise<Uint8Array<ArrayBuffer>> {
+  const cryptoApi = getCrypto();
+  const keyMaterial = await cryptoApi.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(password),
+    'PBKDF2',
+    false,
+    ['deriveBits']
+  );
+  const bits = await cryptoApi.subtle.deriveBits(
+    {
+      name: 'PBKDF2',
+      salt: toArrayBufferView(salt),
+      iterations,
+      hash: 'SHA-256',
+    },
+    keyMaterial,
+    256
+  );
+  return new Uint8Array(bits);
+}
+
+/**
+ * Derives a forward-secret AES-256-GCM session key via ECDH P-256 + HKDF-SHA256.
+ * When `passwordBits` is provided, both the ephemeral ECDH shared secret and the
+ * PBKDF2-stretched user password are mixed into HKDF, defending against both
+ * active signaling MITM and future password compromise.
+ */
+export async function deriveSessionAesKey(
+  ownPrivateKey: CryptoKey,
+  peerPublicKeyB64: string,
+  code12: string,
+  passwordBits?: Uint8Array | null
+): Promise<CryptoKey> {
+  const cryptoApi = getCrypto();
+  const peerRaw = base64ToBytes(peerPublicKeyB64);
+  if (peerRaw.byteLength !== 65 || peerRaw[0] !== 0x04) {
+    throw new Error('Invalid ephemeral ECDH P-256 public key.');
+  }
+
+  const peerPubKey = await cryptoApi.subtle.importKey(
+    'raw',
+    toArrayBufferView(peerRaw),
+    { name: 'ECDH', namedCurve: 'P-256' },
+    false,
+    []
+  );
+
+  const ecdhBits = new Uint8Array(
+    await cryptoApi.subtle.deriveBits(
+      { name: 'ECDH', public: peerPubKey },
+      ownPrivateKey,
+      256
+    )
+  );
+
+  const ikmLen = ecdhBits.byteLength + (passwordBits ? passwordBits.byteLength : 0);
+  const ikm = new Uint8Array(new ArrayBuffer(ikmLen));
+  ikm.set(ecdhBits, 0);
+  if (passwordBits) {
+    ikm.set(passwordBits, ecdhBits.byteLength);
+  }
+
+  const hkdfBase = await cryptoApi.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveKey']);
+  const salt = new TextEncoder().encode(`sendfile-hkdf-v2:${code12}`);
+  const info = new TextEncoder().encode('sendfile-chunk-aes256gcm-v2');
+
+  return cryptoApi.subtle.deriveKey(
+    { name: 'HKDF', hash: 'SHA-256', salt, info },
+    hkdfBase,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt']
+  );
+}
+
+const AUTH_PROOF_PREFIX = 'SENDFILE-AUTH-PROOF-V2:';
+
+/**
+ * Creates an authenticated AES-256-GCM proof over the sender's random challenge
+ * so the sender verifies password possession before streaming any file chunks.
+ */
+export async function createAuthProof(
+  sessionKey: CryptoKey,
+  challengeB64: string
+): Promise<string> {
+  const cryptoApi = getCrypto();
+  const iv = new Uint8Array(new ArrayBuffer(IV_BYTES));
+  cryptoApi.getRandomValues(iv);
+  const pt = new TextEncoder().encode(`${AUTH_PROOF_PREFIX}${challengeB64}`);
+  const ct = new Uint8Array(
+    await cryptoApi.subtle.encrypt({ name: 'AES-GCM', iv }, sessionKey, pt)
+  );
+  const packed = new Uint8Array(IV_BYTES + ct.byteLength);
+  packed.set(iv, 0);
+  packed.set(ct, IV_BYTES);
+  return bytesToBase64(packed);
+}
+
+/**
+ * Verifies the receiver's zero-knowledge proof against the sender's random challenge.
+ */
+export async function verifyAuthProof(
+  sessionKey: CryptoKey,
+  challengeB64: string,
+  proofB64: string | undefined
+): Promise<boolean> {
+  if (!proofB64 || typeof proofB64 !== 'string' || proofB64.length > 512) return false;
+  try {
+    const packed = base64ToBytes(proofB64);
+    if (packed.byteLength < IV_BYTES + 16) return false;
+    const iv = toArrayBufferView(packed.subarray(0, IV_BYTES));
+    const ct = toArrayBufferView(packed.subarray(IV_BYTES));
+    const plain = await getCrypto().subtle.decrypt({ name: 'AES-GCM', iv }, sessionKey, ct);
+    return new TextDecoder().decode(plain) === `${AUTH_PROOF_PREFIX}${challengeB64}`;
+  } catch {
+    return false;
+  }
+}
+

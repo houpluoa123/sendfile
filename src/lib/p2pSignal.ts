@@ -24,20 +24,82 @@ export const RTC_ICE_SERVERS: RTCIceServer[] = [
 
 export const SENDER_PEER_PREFIX = '-SFS100-';
 export const RECEIVER_PEER_PREFIX = '-SFR100-';
+export const ROOM_HASH_ITERATIONS = 100_000;
 
 /**
- * Derives an irreversible 20-char hex room hash from the 12-digit code using SHA-256
- * so the raw 12-digit transfer code is never exposed to signaling relays.
+ * Fetches dynamic ICE servers (STUN + optional ephemeral TURN) from /api/ice.
+ * Falls back cleanly to public STUN servers when TURN is not configured or offline.
+ */
+export async function fetchIceServers(): Promise<{
+  iceServers: RTCIceServer[];
+  hasTurn: boolean;
+}> {
+  if (typeof window === 'undefined' || typeof fetch !== 'function') {
+    return { iceServers: RTC_ICE_SERVERS, hasTurn: false };
+  }
+  if (window.location.protocol !== 'http:' && window.location.protocol !== 'https:') {
+    return { iceServers: RTC_ICE_SERVERS, hasTurn: false };
+  }
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1_500);
+    const res = await fetch('/api/ice', {
+      method: 'GET',
+      cache: 'no-store',
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    if (!res.ok) {
+      return { iceServers: RTC_ICE_SERVERS, hasTurn: false };
+    }
+    const data = (await res.json()) as {
+      iceServers?: RTCIceServer[];
+      hasTurn?: boolean;
+    };
+    if (Array.isArray(data.iceServers) && data.iceServers.length > 0) {
+      return {
+        iceServers: data.iceServers,
+        hasTurn: Boolean(data.hasTurn),
+      };
+    }
+  } catch {
+    // Graceful STUN fallback when /api/ice is unavailable
+  }
+  return { iceServers: RTC_ICE_SERVERS, hasTurn: false };
+}
+
+/**
+ * Derives an irreversible 20-char hex room hash from the 12-digit code using
+ * PBKDF2-HMAC-SHA256 (100,000 iterations) so offline brute-force of the 40-bit
+ * transfer code from a public tracker info_hash is slowed by 100,000x.
  */
 export async function codeToRoomHash(code12: string): Promise<string> {
-  const bytes = new TextEncoder().encode(`sendfile-p2p-v1:${code12}`);
-  const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
-  const arr = new Uint8Array(digest);
+  const cryptoApi = globalThis.crypto;
+  const encoder = new TextEncoder();
+  const keyMaterial = await cryptoApi.subtle.importKey(
+    'raw',
+    encoder.encode(code12),
+    'PBKDF2',
+    false,
+    ['deriveBits']
+  );
+  const bits = await cryptoApi.subtle.deriveBits(
+    {
+      name: 'PBKDF2',
+      salt: encoder.encode('sendfile-p2p-room-v2'),
+      iterations: ROOM_HASH_ITERATIONS,
+      hash: 'SHA-256',
+    },
+    keyMaterial,
+    80 // 10 bytes = 20 hex chars matching WebTorrent info_hash format
+  );
+  const arr = new Uint8Array(bits);
   let hex = '';
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < arr.length; i++) {
     hex += arr[i].toString(16).padStart(2, '0');
   }
-  return hex; // 20 ASCII chars
+  return hex;
 }
 
 /**

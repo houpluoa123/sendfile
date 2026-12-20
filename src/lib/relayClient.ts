@@ -6,18 +6,25 @@ import {
   type TransferMeta,
 } from './protocol';
 import {
+  base64ToBytes,
+  createAuthProof,
   createE2EEContext,
   decryptChunk,
+  derivePasswordBits,
+  deriveSessionAesKey,
   encryptChunk,
+  generateAuthChallenge,
   generateCode12,
+  generateEcdhKeyPair,
   unlockE2EEContext,
+  verifyAuthProof,
 } from './crypto';
 import {
   codeToRoomHash,
   createPeerId,
+  fetchIceServers,
   openSignalMesh,
   RECEIVER_PEER_PREFIX,
-  RTC_ICE_SERVERS,
   SENDER_PEER_PREFIX,
   waitForIceGathering,
   type SignalMeshHandle,
@@ -36,7 +43,7 @@ type ControlMessage =
   | { type: 'registered'; code: string }
   | { type: 'peer_joined' }
   | { type: 'session_info'; code?: string; hasPassword: boolean; meta: TransferMeta }
-  | { type: 'ready' }
+  | { type: 'ready'; ecdhPub?: string; proof?: string }
   | { type: 'chunk_ack'; upToIndex: number }
   | { type: 'eof' }
   | { type: 'complete_ack' }
@@ -158,11 +165,11 @@ export interface SenderSessionHandle {
 }
 
 /**
- * Direct Device-to-Device WebRTC P2P Sender (with zero-storage same-origin /ws standby fallback):
- * - On Vercel / static hosting: connects via redundant global WSS trackers, establishes a
- *   direct DTLS-encrypted WebRTC DataChannel, then closes all signaling sockets immediately.
- * - On self-hosted Node.js / LAN behind strict UDP firewalls: transparently falls back to
- *   the same-origin /ws Zero-Storage RAM stream without losing the 12-digit code.
+ * Direct Device-to-Device WebRTC P2P Sender:
+ * - Dynamic ephemeral TURN support via /api/ice (Cloudflare Calls / Metered / Coturn) + STUN.
+ * - PBKDF2-stretched (100k iters) room hash slows offline brute-force of 12-digit codes.
+ * - Mandatory Ephemeral ECDH P-256 + HKDF-SHA256 forward-secret AES-256-GCM encryption
+ *   on EVERY transfer (combined with PBKDF2 password key + sender-verified proof when password is set).
  */
 export async function startSenderSession(
   source: { kind: 'file'; file: File } | { kind: 'text'; text: string },
@@ -171,6 +178,7 @@ export async function startSenderSession(
 ): Promise<SenderSessionHandle> {
   let closed = false;
   let completed = false;
+  let activeCode = '';
   let activeLink: ActiveLink | null = null;
   let pairedPeerId: string | null = null;
   let pairedOfferId: string | null = null;
@@ -183,22 +191,33 @@ export async function startSenderSession(
   let ackResolver: (() => void) | null = null;
   let lastAckedIndex = -1;
   let streamingStarted = false;
+  let failedProofAttempts = 0;
 
   const trimmedPassword = password.trim();
   const hasPassword = trimmedPassword.length > 0;
-  let aesKey: CryptoKey | null = null;
+  let passwordBits: Uint8Array<ArrayBuffer> | null = null;
 
   const textBytes =
     source.kind === 'text' ? new TextEncoder().encode(source.text) : null;
   const totalBytes = source.kind === 'file' ? source.file.size : textBytes!.byteLength;
   const totalChunks = totalBytes === 0 ? 0 : Math.ceil(totalBytes / CHUNK_SIZE);
 
-  let e2eeHandshake = undefined;
-  if (hasPassword) {
-    const ctx = await createE2EEContext(trimmedPassword);
-    aesKey = ctx.key;
-    e2eeHandshake = ctx.handshake;
+  // Prepare ephemeral ECDH P-256 keypair, optional password E2EE context, and dynamic ICE servers in parallel
+  const [ecdh, iceConfig, e2eeData] = await Promise.all([
+    generateEcdhKeyPair(),
+    fetchIceServers(),
+    hasPassword ? createE2EEContext(trimmedPassword) : Promise.resolve(null),
+  ]);
+
+  if (hasPassword && e2eeData) {
+    passwordBits = await derivePasswordBits(
+      trimmedPassword,
+      base64ToBytes(e2eeData.handshake.salt),
+      e2eeData.handshake.iterations
+    );
   }
+
+  const authChallenge = hasPassword ? generateAuthChallenge() : undefined;
 
   const meta: TransferMeta = {
     kind: source.kind,
@@ -210,7 +229,9 @@ export async function startSenderSession(
         : 'text/plain;charset=utf-8',
     totalChunks,
     chunkSize: CHUNK_SIZE,
-    e2ee: e2eeHandshake,
+    e2ee: e2eeData?.handshake,
+    ecdhPub: ecdh.publicKeyB64,
+    authChallenge,
   };
 
   const cleanup = () => {
@@ -257,7 +278,7 @@ export async function startSenderSession(
     });
   };
 
-  const streamAllChunks = async (link: ActiveLink) => {
+  const streamAllChunks = async (link: ActiveLink, sessionKey: CryptoKey) => {
     if (streamingStarted) return;
     streamingStarted = true;
     const speedMeter = new SpeedMeter();
@@ -278,7 +299,7 @@ export async function startSenderSession(
           rawChunk = textBytes!.subarray(start, end);
         }
 
-        const payload = aesKey ? await encryptChunk(aesKey, i, rawChunk) : rawChunk;
+        const payload = await encryptChunk(sessionKey, i, rawChunk);
         const frame = packChunkFrame(i, payload);
 
         await waitForLinkDrain(link, () => closed);
@@ -315,11 +336,58 @@ export async function startSenderSession(
     }
   };
 
+  const handleReadyFromReceiver = async (
+    msg: Extract<ControlMessage, { type: 'ready' }>,
+    link: ActiveLink
+  ) => {
+    if (closed || streamingStarted) return;
+    if (!msg.ecdhPub || typeof msg.ecdhPub !== 'string') {
+      sendLinkJson(link, { type: 'error', code: 'AUTH_FAILED', message: 'Missing ECDH key.' });
+      return;
+    }
+
+    try {
+      const sessionKey = await deriveSessionAesKey(
+        ecdh.keyPair.privateKey,
+        msg.ecdhPub,
+        activeCode,
+        passwordBits
+      );
+
+      // Zero-knowledge sender-side verification: never stream a single encrypted chunk until receiver proves password
+      if (hasPassword && authChallenge) {
+        const valid = await verifyAuthProof(sessionKey, authChallenge, msg.proof);
+        if (!valid) {
+          failedProofAttempts++;
+          if (failedProofAttempts >= 3) {
+            sendLinkJson(link, {
+              type: 'error',
+              code: 'AUTH_FAILED',
+              message: 'Authentication failed.',
+            });
+            closed = true;
+            cleanup();
+            callbacks.onError('AUTH_FAILED', 'Unauthorized peer rejected.');
+          }
+          return;
+        }
+      }
+
+      await streamAllChunks(link, sessionKey);
+    } catch {
+      if (!closed) {
+        closed = true;
+        cleanup();
+        callbacks.onError('STREAM_ERROR', 'Failed to derive forward-secret session key.');
+      }
+    }
+  };
+
   const handleControlMessage = (msg: ControlMessage, link: ActiveLink) => {
     if (closed) return;
     switch (msg.type) {
       case 'ready':
-        void streamAllChunks(link);
+        void handleReadyFromReceiver(msg, link);
         break;
 
       case 'chunk_ack':
@@ -374,6 +442,7 @@ export async function startSenderSession(
     if (expiryTimer) clearTimeout(expiryTimer);
 
     const code = generateCode12();
+    activeCode = code;
     const infoHash = await codeToRoomHash(code);
     if (closed) return;
 
@@ -382,14 +451,12 @@ export async function startSenderSession(
         if (closed) return;
         callbacks.onRegistered(code, meta);
 
-        // Keep presence fresh on signaling relays while waiting
         keepaliveTimer = setInterval(() => {
           if (!closed && !activeLink) {
             signalMesh?.announce();
           }
         }, 45_000);
 
-        // Auto-expire waiting room after 10 minutes
         expiryTimer = setTimeout(() => {
           if (!closed && !activeLink) {
             closed = true;
@@ -401,7 +468,6 @@ export async function startSenderSession(
 
       onLocalRelayOpen: (ws) => {
         if (closed || activeLink) return;
-        // Register standby Zero-Storage RAM fallback ONLY on same-origin /ws (never on public trackers)
         try {
           ws.send(JSON.stringify({ type: 'register', code, hasPassword, meta }));
         } catch {
@@ -420,7 +486,6 @@ export async function startSenderSession(
 
         if (msg.type === 'peer_joined') {
           if (activeLink) return;
-          // Standby same-origin /ws fallback won (e.g., UDP/ICE blocked on receiver)
           activeLink = { kind: 'ws_fallback', ws };
           if (keepaliveTimer) {
             clearInterval(keepaliveTimer);
@@ -475,7 +540,6 @@ export async function startSenderSession(
         if (closed || activeLink) return;
         if (!fromPeerId.startsWith(RECEIVER_PEER_PREFIX)) return;
 
-        // If the same receiver retried its offer before DataChannel opened, resend cached answer
         if (pairedPeerId === fromPeerId && pairedOfferId === offerId && cachedAnswer) {
           signalMesh?.sendAnswer(fromPeerId, offerId, cachedAnswer);
           return;
@@ -486,7 +550,7 @@ export async function startSenderSession(
         pairedOfferId = offerId;
 
         try {
-          const conn = new RTCPeerConnection({ iceServers: RTC_ICE_SERVERS });
+          const conn = new RTCPeerConnection({ iceServers: iceConfig.iceServers });
           pc = conn;
 
           conn.ondatachannel = (event) => {
@@ -502,7 +566,6 @@ export async function startSenderSession(
               const link: ActiveLink = { kind: 'webrtc', dc: channel };
               activeLink = link;
 
-              // Direct P2P link established -> drop ALL signaling & standby sockets immediately
               if (keepaliveTimer) {
                 clearInterval(keepaliveTimer);
                 keepaliveTimer = null;
@@ -565,7 +628,7 @@ export async function startSenderSession(
           await conn.setRemoteDescription(new RTCSessionDescription(offer));
           const answer = await conn.createAnswer();
           await conn.setLocalDescription(answer);
-          await waitForIceGathering(conn, 2_000);
+          await waitForIceGathering(conn, iceConfig.hasTurn ? 3_000 : 2_000);
 
           if (!closed && !activeLink && conn.localDescription) {
             cachedAnswer = {
@@ -625,11 +688,10 @@ export interface ReceiverSessionHandle {
 }
 
 /**
- * Direct Device-to-Device WebRTC P2P Receiver (with automatic zero-storage /ws fallback):
- * - Primary: Connects directly to Sender via SHA-256 room hash & WebRTC DataChannel.
- * - Fallback: If UDP/ICE is blocked (0 ICE candidates or ICE failure) and same-origin /ws
- *   is running, seamlessly falls back to the Zero-Storage RAM WebSocket stream.
- * - Decrypts chunks locally with Web Crypto API and frees raw chunk buffers immediately on finalize.
+ * Direct Device-to-Device WebRTC P2P Receiver:
+ * - Dynamic ephemeral TURN via /api/ice + STUN for Symmetric NAT / strict firewalls.
+ * - Mandatory Ephemeral ECDH P-256 + HKDF-SHA256 AES-256-GCM session decryption.
+ * - Sends zero-knowledge password proof to Sender when password E2EE is enabled.
  */
 export function startReceiverSession(
   code12: string,
@@ -642,7 +704,7 @@ export function startReceiverSession(
   let activeLink: ActiveLink | null = null;
   let sessionMeta: TransferMeta | null = null;
   let sessionHasPassword = false;
-  let aesKey: CryptoKey | null = null;
+  let sessionKey: CryptoKey | null = null;
 
   let pc: RTCPeerConnection | null = null;
   let dc: RTCDataChannel | null = null;
@@ -731,7 +793,7 @@ export function startReceiverSession(
 
   const handleIncomingBinary = (rawBuffer: ArrayBuffer, link: ActiveLink) => {
     processingChain = processingChain.then(async () => {
-      if (closed || !sessionMeta) return;
+      if (closed || !sessionMeta || !sessionKey) return;
       try {
         const { chunkIndex, payload } = unpackChunkFrame(rawBuffer);
         if (chunkIndex !== expectedChunkIndex) {
@@ -740,9 +802,7 @@ export function startReceiverSession(
           );
         }
 
-        const plainBytes = aesKey
-          ? await decryptChunk(aesKey, chunkIndex, payload)
-          : payload;
+        const plainBytes = await decryptChunk(sessionKey, chunkIndex, payload);
 
         const copy = new Uint8Array(new ArrayBuffer(plainBytes.byteLength));
         copy.set(plainBytes);
@@ -848,14 +908,16 @@ export function startReceiverSession(
 
   const init = async () => {
     try {
-      const infoHash = await codeToRoomHash(code12);
+      const [infoHash, iceConfig] = await Promise.all([
+        codeToRoomHash(code12),
+        fetchIceServers(),
+      ]);
       if (closed) return;
 
       const peerId = createPeerId('receiver');
-      // Strict 20-char offer_id required by tracker.webtorrent.dev and standard WebTorrent trackers
       const offerId = createPeerId('receiver');
 
-      const conn = new RTCPeerConnection({ iceServers: RTC_ICE_SERVERS });
+      const conn = new RTCPeerConnection({ iceServers: iceConfig.iceServers });
       pc = conn;
 
       const channel = conn.createDataChannel('sendfile', { ordered: true });
@@ -869,7 +931,6 @@ export function startReceiverSession(
         }
         activeLink = { kind: 'webrtc', dc: channel };
         clearTimers();
-        // Direct P2P channel is live -> close ALL signaling sockets immediately
         signalMesh?.close();
         signalMesh = null;
       };
@@ -904,6 +965,13 @@ export function startReceiverSession(
           if (!activeLink && tryActivateLocalWsFallback()) {
             return;
           }
+          if (!activeLink && answerApplied) {
+            closed = true;
+            chunks.length = 0;
+            cleanup();
+            callbacks.onError('NAT_BLOCKED', 'Symmetric NAT or strict firewall blocked direct P2P.');
+            return;
+          }
           if (activeLink?.kind === 'webrtc') {
             closed = true;
             chunks.length = 0;
@@ -920,7 +988,7 @@ export function startReceiverSession(
 
       const offer = await conn.createOffer();
       await conn.setLocalDescription(offer);
-      const hasIceCandidates = await waitForIceGathering(conn, 2_000);
+      const hasIceCandidates = await waitForIceGathering(conn, iceConfig.hasTurn ? 3_000 : 2_000);
       if (closed || !conn.localDescription) return;
 
       const bundledOffer: RTCSessionDescriptionInit = {
@@ -930,7 +998,6 @@ export function startReceiverSession(
 
       signalMesh = openSignalMesh(infoHash, peerId, 'receiver', {
         onLocalRelayOpen: () => {
-          // If local UDP/ICE emitted zero candidates, switch instantly to same-origin Zero-Storage /ws
           if (!hasIceCandidates && !activeLink && !closed) {
             tryActivateLocalWsFallback();
           }
@@ -971,7 +1038,6 @@ export function startReceiverSession(
             offers: [{ offer_id: offerId, offer: bundledOffer }],
           });
 
-          // Retry offer announce every 2.5s in case sender creates code slightly after receiver
           retryTimer = setInterval(() => {
             if (!closed && !answerApplied && !activeLink) {
               signalMesh?.announce({
@@ -980,13 +1046,17 @@ export function startReceiverSession(
             }
           }, 2_500);
 
-          // If no sender responds within 15s, report clear SESSION_NOT_FOUND
           notFoundTimer = setTimeout(() => {
             if (!closed && !activeLink) {
               if (tryActivateLocalWsFallback()) return;
               closed = true;
               cleanup();
-              callbacks.onError('SESSION_NOT_FOUND', 'Code not found or sender not ready.');
+              callbacks.onError(
+                answerApplied ? 'NAT_BLOCKED' : 'SESSION_NOT_FOUND',
+                answerApplied
+                  ? 'Symmetric NAT or strict firewall blocked direct P2P.'
+                  : 'Code not found or sender not ready.'
+              );
             }
           }, 15_000);
         },
@@ -1005,17 +1075,16 @@ export function startReceiverSession(
           try {
             await conn.setRemoteDescription(new RTCSessionDescription(answer));
 
-            // If direct WebRTC ICE stalls behind strict NAT, try same-origin /ws fallback after 4s
             iceFallbackTimer = setTimeout(() => {
               if (!closed && !activeLink) {
                 tryActivateLocalWsFallback();
               }
-            }, 4_000);
+            }, 4_500);
           } catch {
             if (!closed && !tryActivateLocalWsFallback()) {
               closed = true;
               cleanup();
-              callbacks.onError('WS_ERROR', 'Failed to establish WebRTC P2P connection.');
+              callbacks.onError('NAT_BLOCKED', 'Failed to establish WebRTC P2P connection.');
             }
           }
         },
@@ -1044,14 +1113,40 @@ export function startReceiverSession(
 
   return {
     unlockAndStart: async (password?: string): Promise<boolean> => {
-      if (closed || !sessionMeta || !isLinkOpen(activeLink)) return false;
+      if (closed || !sessionMeta || !sessionMeta.ecdhPub || !isLinkOpen(activeLink)) return false;
+
+      let passwordBits: Uint8Array<ArrayBuffer> | null = null;
       if (sessionHasPassword) {
-        if (!password || !sessionMeta.e2ee) return false;
-        const derived = await unlockE2EEContext(password.trim(), sessionMeta.e2ee);
-        if (!derived) return false;
-        aesKey = derived;
+        const trimmed = password?.trim() ?? '';
+        if (!trimmed || !sessionMeta.e2ee) return false;
+        const verified = await unlockE2EEContext(trimmed, sessionMeta.e2ee);
+        if (!verified) return false;
+        passwordBits = await derivePasswordBits(
+          trimmed,
+          base64ToBytes(sessionMeta.e2ee.salt),
+          sessionMeta.e2ee.iterations
+        );
       }
-      sendLinkJson(activeLink, { type: 'ready' });
+
+      const receiverEcdh = await generateEcdhKeyPair();
+      const derivedKey = await deriveSessionAesKey(
+        receiverEcdh.keyPair.privateKey,
+        sessionMeta.ecdhPub,
+        code12,
+        passwordBits
+      );
+      sessionKey = derivedKey;
+
+      let proof: string | undefined;
+      if (sessionHasPassword && sessionMeta.authChallenge) {
+        proof = await createAuthProof(derivedKey, sessionMeta.authChallenge);
+      }
+
+      sendLinkJson(activeLink, {
+        type: 'ready',
+        ecdhPub: receiverEcdh.publicKeyB64,
+        proof,
+      });
       return true;
     },
     cancel: () => {

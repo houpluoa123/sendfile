@@ -138,17 +138,21 @@ export function ReceivePanel({ t, initialCode = '' }: ReceivePanelProps) {
           const localized =
             errCode === 'SESSION_NOT_FOUND'
               ? t.errNotFound
-              : errCode === 'SESSION_BUSY'
-                ? t.errBusy
-                : errCode === 'SESSION_EXPIRED'
-                  ? t.errExpired
-                  : errCode === 'RATE_LIMITED'
-                    ? t.errRateLimited
-                    : errCode === 'PEER_DISCONNECTED'
-                      ? t.peerDisconnected
-                      : errCode === 'WS_ERROR' || errCode === 'WS_CLOSED'
-                        ? t.wsError
-                        : msg;
+              : errCode === 'NAT_BLOCKED'
+                ? t.errNatBlocked
+                : errCode === 'AUTH_FAILED'
+                  ? t.wrongPassword
+                  : errCode === 'SESSION_BUSY'
+                    ? t.errBusy
+                    : errCode === 'SESSION_EXPIRED'
+                      ? t.errExpired
+                      : errCode === 'RATE_LIMITED'
+                        ? t.errRateLimited
+                        : errCode === 'PEER_DISCONNECTED'
+                          ? t.peerDisconnected
+                          : errCode === 'WS_ERROR' || errCode === 'WS_CLOSED'
+                            ? t.wsError
+                            : msg;
           setErrorMessage(localized);
           setPhase('error');
         },
@@ -159,10 +163,12 @@ export function ReceivePanel({ t, initialCode = '' }: ReceivePanelProps) {
     [
       t.errBusy,
       t.errExpired,
+      t.errNatBlocked,
       t.errNotFound,
       t.errRateLimited,
       t.invalidCodeError,
       t.peerDisconnected,
+      t.wrongPassword,
       t.wsError,
     ]
   );

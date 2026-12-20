@@ -162,9 +162,37 @@ const server = http.createServer((req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
 
-  if (urlPath === '/health') {
+  if (urlPath === '/health' || urlPath === '/api/health') {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ status: 'ok', zeroStorage: true }));
+    return;
+  }
+
+  if (urlPath === '/api/ice') {
+    res.setHeader('Cache-Control', 'no-store, max-age=0');
+    const iceServers = [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' },
+      { urls: 'stun:stun2.l.google.com:19302' },
+      { urls: 'stun:stun.cloudflare.com:3478' },
+    ];
+    let hasTurn = false;
+    const rawTurn = (process.env.TURN_URLS || '').trim();
+    if (rawTurn) {
+      const valid = rawTurn
+        .split(',')
+        .map((u) => u.trim())
+        .filter((u) => /^turns?:[a-z0-9.-]+(?::\d{1,5})?(?:\?transport=(?:udp|tcp))?$/i.test(u));
+      if (valid.length > 0) {
+        const entry = { urls: valid.length === 1 ? valid[0] : valid };
+        if (process.env.TURN_USERNAME) entry.username = process.env.TURN_USERNAME.trim();
+        if (process.env.TURN_CREDENTIAL) entry.credential = process.env.TURN_CREDENTIAL.trim();
+        iceServers.push(entry);
+        hasTurn = true;
+      }
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ iceServers, hasTurn }));
     return;
   }
 

@@ -525,11 +525,36 @@
         return out.join('');
       }
 
+      async function fetchIceServers() {
+        if (location.protocol !== 'http:' && location.protocol !== 'https:') {
+          return { iceServers: ICE_SERVERS, hasTurn: false };
+        }
+        try {
+          const ctrl = new AbortController();
+          const t = setTimeout(() => ctrl.abort(), 1500);
+          const res = await fetch('/api/ice', { cache: 'no-store', signal: ctrl.signal });
+          clearTimeout(t);
+          if (res.ok) {
+            const data = await res.json();
+            if (Array.isArray(data.iceServers) && data.iceServers.length > 0) {
+              return { iceServers: data.iceServers, hasTurn: Boolean(data.hasTurn) };
+            }
+          }
+        } catch {}
+        return { iceServers: ICE_SERVERS, hasTurn: false };
+      }
+
       async function codeToRoomHash(code12) {
-        const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('sendfile-p2p-v1:' + code12));
-        const arr = new Uint8Array(digest);
+        const enc = new TextEncoder();
+        const mat = await crypto.subtle.importKey('raw', enc.encode(code12), 'PBKDF2', false, ['deriveBits']);
+        const bits = await crypto.subtle.deriveBits(
+          { name: 'PBKDF2', salt: enc.encode('sendfile-p2p-room-v2'), iterations: 100000, hash: 'SHA-256' },
+          mat,
+          80
+        );
+        const arr = new Uint8Array(bits);
         let hex = '';
-        for (let i = 0; i < 10; i++) hex += arr[i].toString(16).padStart(2, '0');
+        for (let i = 0; i < arr.length; i++) hex += arr[i].toString(16).padStart(2, '0');
         return hex;
       }
 
@@ -900,7 +925,8 @@
               if (paired) return;
               paired = fromPeerId;
               try {
-                const conn = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+                const iceCfg = await fetchIceServers();
+                const conn = new RTCPeerConnection({ iceServers: iceCfg.iceServers });
                 pc = conn;
                 conn.ondatachannel = (ev) => {
                   const dc = ev.channel;
@@ -1072,12 +1098,12 @@
         };
 
         try {
-          const hash = await codeToRoomHash(code);
+          const [hash, iceCfg] = await Promise.all([codeToRoomHash(code), fetchIceServers()]);
           if (closed) return;
           const peerId = createPeerId('receiver');
           const offerId = createPeerId('receiver');
 
-          const conn = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+          const conn = new RTCPeerConnection({ iceServers: iceCfg.iceServers });
           pc = conn;
           const dc = conn.createDataChannel('sendfile', { ordered: true });
           dc.binaryType = 'arraybuffer';

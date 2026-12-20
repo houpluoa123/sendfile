@@ -2,45 +2,38 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-teal.svg)](./LICENSE)
 
-**Tiếng Việt:** Ứng dụng web mã nguồn mở truyền file và văn bản **trực tiếp giữa hai thiết bị (WebRTC P2P)** qua mã 12 chữ số hoặc mã QR. Hoạt động ngay trên **Vercel** / static hosting mà không cần database hay lưu trữ máy chủ.
+**Tiếng Việt:** Ứng dụng web mã nguồn mở truyền file và văn bản **trực tiếp giữa hai thiết bị (WebRTC P2P)** qua mã 12 chữ số hoặc mã QR — không cần đăng nhập, không database, không lưu file lên máy chủ.
 
-**English:** Open-source web app for streaming files and text **directly device-to-device (WebRTC P2P)** via a 12-digit code or QR scan. Runs directly on **Vercel** or any static host with zero database and zero server storage.
-
----
-
-## Tính năng chính / Key Features
-
-- **Truyền thẳng P2P (WebRTC DataChannel):** Dữ liệu file và văn bản đi trực tiếp giữa hai trình duyệt qua kênh mã hóa DTLS — không đi qua máy chủ, không lưu ổ cứng hay cơ sở dữ liệu.
-- **Chạy ngay trên Vercel (Zero Backend):** Tự động bắt tay WebRTC qua cụm signaling WSS dự phòng bằng mã băm `SHA-256` của mã 12 chữ số, sau đó đóng toàn bộ kết nối signaling ngay khi kênh P2P mở.
-- **Mã 12 chữ số & QR nội bộ:** Sinh bằng `crypto.getRandomValues` (`XXXX-XXXX-XXXX`), kèm mã QR vẽ bằng SVG nội bộ không phụ thuộc CDN chứa link `?code=...`.
-- **Mật khẩu tùy chọn (Client-side E2EE):** Mã hóa trực tiếp trên trình duyệt bằng Web Crypto API (`AES-256-GCM` + `PBKDF2-SHA256`, `salt` và `iv` ngẫu nhiên mỗi mảnh + xác thực thứ tự mảnh `AAD`).
-- **Chia mảnh & Dọn bộ nhớ:** Truyền mảnh `63 KB` ổn định trên Chrome, Firefox và Safari, hiển thị tốc độ (`MB/s`), phần trăm, và giải phóng bộ nhớ `Blob` sau khi tải về.
+**English:** Open-source web app for streaming files and text **directly device-to-device (WebRTC P2P)** via a 12-digit code or QR scan — zero login, zero database, zero server file storage.
 
 ---
 
-## Cấu trúc thư mục / Project Structure
+## Kiến trúc & Bảo mật / Architecture & Security
+
+- **Direct WebRTC P2P DataChannel:** File và văn bản chạy trực tiếp giữa hai trình duyệt qua kênh mã hóa DTLS (`63 KB/mảnh`), không lưu ổ cứng hay database.
+- **PBKDF2 100k Room Hash:** Mã 12 chữ số (~40 bit entropy) được kéo giãn `100.000` vòng `PBKDF2-HMAC-SHA256` trước khi tạo `info_hash` 20 ký tự trên public signaling tracker.
+- **Client-side E2EE (AES-256-GCM + PBKDF2 210k):** Khuyên dùng bật mật khẩu cho mọi tệp nhạy cảm để bảo vệ dữ liệu trước rủi ro dò mã 12 số hoặc mạng không tin cậy.
+- **Hỗ trợ TURN vượt Symmetric NAT (`/api/ice`):** Tự động lấy cấu hình STUN/TURN từ biến môi trường server-side (`TURN_URLS`, `TURN_USERNAME`, `TURN_CREDENTIAL`, hoặc Cloudflare Calls / Metered trên bản Vercel gốc).
+
+---
+
+## Cấu trúc thư mục / Structure
 
 ```text
 sendfile/
 ├── LICENSE              # MIT License
-├── README.md            # Hướng dẫn cài đặt & triển khai (VI + EN)
-├── package.json         # Script chạy optional Node.js signaling server (ws)
+├── README.md            # Hướng dẫn (VI + EN)
+├── package.json         # Script chạy server Node.js (`ws`)
 ├── server/
-│   ├── server.js        # Optional Node.js + WebSocket server (cho mạng LAN / tự host)
-│   └── worker.js        # Optional Cloudflare Workers + Durable Objects
+│   ├── server.js        # Optional Node.js + WebSocket signaling & /api/ice
+│   └── worker.js        # Optional Cloudflare Workers + Durable Objects relay
 └── web/
-    └── index.html       # Single-file Frontend (chạy thẳng trên Vercel / static host)
+    └── index.html       # Single-file Frontend (WebRTC P2P + Web Crypto + QR SVG nội bộ)
 ```
 
 ---
 
-## Triển khai trên Vercel / Deploy on Vercel
-
-Chỉ cần deploy thư mục `web/` (chứa `index.html`) lên **Vercel**, **Cloudflare Pages**, hoặc **GitHub Pages** — không cần backend, không cần database.
-
----
-
-## Chạy Local (Node.js) / Local Setup
+## Chạy nhanh / Quick Start
 
 Yêu cầu / Requirements: **Node.js 18+**
 
@@ -50,7 +43,7 @@ npm install
 npm start
 ```
 
-Mở `http://localhost:3000` trên hai thiết bị hoặc hai tab trình duyệt.
+Mở `http://localhost:3000`. Để hỗ trợ xuyên Symmetric NAT khi tự host, cấu hình thêm `TURN_URLS`, `TURN_USERNAME`, `TURN_CREDENTIAL` trước khi chạy `npm start`.
 
 ---
 

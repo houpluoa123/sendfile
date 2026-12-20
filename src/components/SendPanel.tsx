@@ -7,6 +7,7 @@ import {
   Eye,
   EyeOff,
   FileUp,
+  KeyRound,
   Link2,
   Lock,
   RefreshCw,
@@ -14,6 +15,7 @@ import {
   Unlock,
   X,
 } from 'lucide-react';
+import { generateStrongPassword } from '../lib/crypto';
 import {
   CHUNK_SIZE,
   formatBytes,
@@ -583,20 +585,36 @@ export function SendPanel({ t }: SendPanelProps) {
               }}
               placeholder={t.passwordPlaceholder}
               autoComplete="new-password"
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 pr-10 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 pr-20 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
             />
-            <button
-              type="button"
-              onClick={() => setShowPassword((prev) => !prev)}
-              aria-label={showPassword ? 'Hide password' : 'Show password'}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 cursor-pointer"
-            >
-              {showPassword ? (
-                <EyeOff className="w-4 h-4" aria-hidden="true" />
-              ) : (
-                <Eye className="w-4 h-4" aria-hidden="true" />
-              )}
-            </button>
+            <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-0.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setPassword(generateStrongPassword(16));
+                  setShowPassword(true);
+                  setValidationError(null);
+                  triggerHaptic(8);
+                }}
+                aria-label={t.generatePassword}
+                title={t.generatePassword}
+                className="p-1.5 text-slate-500 hover:text-teal-500 dark:text-slate-400 dark:hover:text-teal-400 cursor-pointer"
+              >
+                <KeyRound className="w-4 h-4" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="p-1.5 text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 cursor-pointer"
+              >
+                {showPassword ? (
+                  <EyeOff className="w-4 h-4" aria-hidden="true" />
+                ) : (
+                  <Eye className="w-4 h-4" aria-hidden="true" />
+                )}
+              </button>
+            </div>
           </div>
         )}
       </div>

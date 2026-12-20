@@ -379,7 +379,7 @@ export class ZeroStorageRelayHub {
         return;
 
       case 'ready':
-        this.onReady(ws, meta);
+        this.onReady(ws, meta, msg);
         return;
 
       case 'chunk_ack':
@@ -531,13 +531,24 @@ export class ZeroStorageRelayHub {
     safeSendJson(session.senderWS, { type: 'peer_joined' });
   }
 
-  private onReady(ws: WebSocket, meta: SocketMeta): void {
+  private onReady(
+    ws: WebSocket,
+    meta: SocketMeta,
+    msg: Extract<ClientMessage, { type: 'ready' }>
+  ): void {
     if (!meta.code || meta.role !== 'receiver') return;
     const session = this.sessions.get(meta.code);
     if (!session || session.receiverWS !== ws) return;
     session.state = 'streaming';
     session.lastActivityAt = Date.now();
-    safeSendJson(session.senderWS, { type: 'ready' });
+    const out: Extract<ServerMessage, { type: 'ready' }> = { type: 'ready' };
+    if (typeof msg.ecdhPub === 'string' && msg.ecdhPub.length <= 256) {
+      out.ecdhPub = msg.ecdhPub;
+    }
+    if (typeof msg.proof === 'string' && msg.proof.length <= 512) {
+      out.proof = msg.proof;
+    }
+    safeSendJson(session.senderWS, out);
   }
 
   private onChunkAck(

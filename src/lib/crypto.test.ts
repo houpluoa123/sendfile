@@ -1,11 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  generateCode12,
+  base64ToBytes,
+  createAuthProof,
   createE2EEContext,
-  unlockE2EEContext,
-  encryptChunk,
   decryptChunk,
+  derivePasswordBits,
+  deriveSessionAesKey,
+  encryptChunk,
+  generateAuthChallenge,
+  generateCode12,
+  generateEcdhKeyPair,
+  generateStrongPassword,
+  unlockE2EEContext,
+  verifyAuthProof,
 } from './crypto';
 import {
   formatCode12,
@@ -79,3 +87,58 @@ test('packChunkFrame and unpackChunkFrame preserve chunk index and payload', () 
   assert.equal(unpacked.chunkIndex, 42);
   assert.deepEqual(unpacked.payload, payload);
 });
+
+test('ECDH P-256 + HKDF derives matching forward-secret session keys and verifies password proofs', async () => {
+  const senderEcdh = await generateEcdhKeyPair();
+  const receiverEcdh = await generateEcdhKeyPair();
+  const code12 = '987654321098';
+  const { handshake } = await createE2EEContext('SensitiveDoc!2026');
+  const salt = base64ToBytes(handshake.salt);
+
+  const senderPwBits = await derivePasswordBits('SensitiveDoc!2026', salt, handshake.iterations);
+  const receiverPwBits = await derivePasswordBits('SensitiveDoc!2026', salt, handshake.iterations);
+  const wrongPwBits = await derivePasswordBits('WrongPass!2026', salt, handshake.iterations);
+
+  const senderSessionKey = await deriveSessionAesKey(
+    senderEcdh.keyPair.privateKey,
+    receiverEcdh.publicKeyB64,
+    code12,
+    senderPwBits
+  );
+  const receiverSessionKey = await deriveSessionAesKey(
+    receiverEcdh.keyPair.privateKey,
+    senderEcdh.publicKeyB64,
+    code12,
+    receiverPwBits
+  );
+  const wrongSessionKey = await deriveSessionAesKey(
+    receiverEcdh.keyPair.privateKey,
+    senderEcdh.publicKeyB64,
+    code12,
+    wrongPwBits
+  );
+
+  // Sender-side zero-knowledge password proof check
+  const challenge = generateAuthChallenge();
+  const validProof = await createAuthProof(receiverSessionKey, challenge);
+  const wrongProof = await createAuthProof(wrongSessionKey, challenge);
+
+  assert.equal(await verifyAuthProof(senderSessionKey, challenge, validProof), true);
+  assert.equal(await verifyAuthProof(senderSessionKey, challenge, wrongProof), false);
+  assert.equal(await verifyAuthProof(senderSessionKey, 'tampered-challenge', validProof), false);
+
+  // Chunk encryption & decryption with combined ECDH + Password key
+  const msg = new TextEncoder().encode('Forward-secret sensitive payload');
+  const ct = await encryptChunk(senderSessionKey, 0, msg);
+  const pt = await decryptChunk(receiverSessionKey, 0, ct);
+  assert.deepEqual(pt, msg);
+});
+
+test('generateStrongPassword generates high-entropy unique passwords', () => {
+  const p1 = generateStrongPassword(16);
+  const p2 = generateStrongPassword(16);
+  assert.equal(p1.length, 16);
+  assert.equal(p2.length, 16);
+  assert.notEqual(p1, p2);
+});
+

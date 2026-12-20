@@ -17,6 +17,7 @@ export interface Translations {
   passwordToggle: string;
   passwordHint: string;
   passwordPlaceholder: string;
+  generatePassword: string;
   createTransfer: string;
   creatingSession: string;
   waitingTitle: string;
@@ -69,6 +70,7 @@ export interface Translations {
   errBusy: string;
   errExpired: string;
   errRateLimited: string;
+  errNatBlocked: string;
   switchLangLabel: string;
 }
 
@@ -88,8 +90,9 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     textLabel: 'Nội dung văn bản',
     textSizeLabel: 'Dung lượng',
     passwordToggle: 'Đặt mật khẩu (Mã hóa đầu-cuối)',
-    passwordHint: 'Mã hóa AES-256-GCM + PBKDF2 ngay trên trình duyệt trước khi gửi.',
+    passwordHint: 'Khuyên dùng cho tệp nhạy cảm · AES-256-GCM + ECDH P-256.',
     passwordPlaceholder: 'Nhập mật khẩu...',
+    generatePassword: 'Tạo mật khẩu mạnh',
     createTransfer: 'Tạo mã 12 số & QR',
     creatingSession: 'Đang tạo mã...',
     waitingTitle: 'Chờ thiết bị nhận kết nối',
@@ -101,8 +104,8 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     linkCopied: 'Đã chép link',
     qrHint: 'Quét QR để tự điền mã',
     cancelTransfer: 'Hủy',
-    encryptedLabel: 'AES-256-GCM',
-    plainLabel: 'Không mật khẩu',
+    encryptedLabel: 'AES-256-GCM + ECDH',
+    plainLabel: 'ECDH P-256',
     receiveHeading: 'Nhập mã 12 chữ số',
     receiveSubheading: 'Nhập mã từ thiết bị gửi hoặc quét mã QR.',
     codeInputLabel: 'Mã 12 chữ số',
@@ -142,6 +145,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     errBusy: 'Mã này đã có thiết bị khác đang kết nối.',
     errExpired: 'Phiên truyền đã hết hạn chờ và tự hủy.',
     errRateLimited: 'Thao tác quá nhanh. Vui lòng đợi một lát rồi thử lại.',
+    errNatBlocked: 'Mạng NAT đối xứng hoặc tường lửa chặn kết nối P2P trực tiếp. Hãy thử đổi mạng hoặc cấu hình TURN miễn phí trong biến môi trường.',
     switchLangLabel: 'Đổi ngôn ngữ',
   },
   en: {
@@ -159,8 +163,9 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     textLabel: 'Text content',
     textSizeLabel: 'Size',
     passwordToggle: 'Password protect (Client-side E2EE)',
-    passwordHint: 'Encrypted with AES-256-GCM + PBKDF2 in your browser before sending.',
+    passwordHint: 'Recommended for sensitive files · AES-256-GCM + ECDH P-256.',
     passwordPlaceholder: 'Enter password...',
+    generatePassword: 'Generate strong password',
     createTransfer: 'Generate Code & QR',
     creatingSession: 'Creating...',
     waitingTitle: 'Waiting for receiver',
@@ -172,8 +177,8 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     linkCopied: 'Link Copied',
     qrHint: 'Scan QR to pre-fill code',
     cancelTransfer: 'Cancel',
-    encryptedLabel: 'AES-256-GCM',
-    plainLabel: 'No password',
+    encryptedLabel: 'AES-256-GCM + ECDH',
+    plainLabel: 'ECDH P-256',
     receiveHeading: 'Enter 12-digit code',
     receiveSubheading: 'Type the code from the sender or scan the QR code.',
     codeInputLabel: '12-Digit Code',
@@ -213,6 +218,7 @@ export const TRANSLATIONS: Record<Locale, Translations> = {
     errBusy: 'Another receiver is already connected to this code.',
     errExpired: 'This transfer session timed out and was cleared.',
     errRateLimited: 'Too many requests. Please wait a moment and try again.',
+    errNatBlocked: 'Symmetric NAT or strict firewall blocked direct P2P. Try switching networks or configuring a free TURN server in environment variables.',
     switchLangLabel: 'Switch language',
   },
 };
