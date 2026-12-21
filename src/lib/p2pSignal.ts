@@ -24,7 +24,7 @@ export const RTC_ICE_SERVERS: RTCIceServer[] = [
 
 export const SENDER_PEER_PREFIX = '-SFS100-';
 export const RECEIVER_PEER_PREFIX = '-SFR100-';
-export const ROOM_HASH_ITERATIONS = 100_000;
+export const ROOM_HASH_ITERATIONS = 150_000;
 
 /**
  * Fetches dynamic ICE servers (STUN + optional ephemeral TURN) from /api/ice.

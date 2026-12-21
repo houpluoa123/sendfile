@@ -3,21 +3,28 @@ import {
   CHUNK_SIZE,
   packChunkFrame,
   unpackChunkFrame,
+  type SecretMetaPayload,
   type TransferMeta,
 } from './protocol';
 import {
-  base64ToBytes,
-  createAuthProof,
   createE2EEContext,
-  decryptChunk,
-  derivePasswordBits,
-  deriveSessionAesKey,
-  encryptChunk,
+  createMutualProof,
+  decryptChunkV3,
+  deriveSessionKeyBundle,
+  E2EE_PROTOCOL_VERSION,
+  encryptChunkV3,
   generateAuthChallenge,
   generateCode12,
   generateEcdhKeyPair,
-  unlockE2EEContext,
-  verifyAuthProof,
+  openSecretMetadata,
+  RollingIntegrityHasher,
+  sealIntegrityEof,
+  sealSecretMetadata,
+  unlockE2EEContextWithBits,
+  verifyIntegrityEof,
+  verifyMutualProof,
+  wipeBytes,
+  type SessionKeyBundle,
 } from './crypto';
 import {
   codeToRoomHash,
@@ -44,8 +51,9 @@ type ControlMessage =
   | { type: 'peer_joined' }
   | { type: 'session_info'; code?: string; hasPassword: boolean; meta: TransferMeta }
   | { type: 'ready'; ecdhPub?: string; proof?: string }
+  | { type: 'meta_sealed'; sealedMeta: string; serverProof?: string }
   | { type: 'chunk_ack'; upToIndex: number }
-  | { type: 'eof' }
+  | { type: 'eof'; integritySeal?: string }
   | { type: 'complete_ack' }
   | { type: 'cancel'; reason?: string }
   | { type: 'peer_disconnected'; reason?: string }
@@ -165,11 +173,14 @@ export interface SenderSessionHandle {
 }
 
 /**
- * Direct Device-to-Device WebRTC P2P Sender:
- * - Dynamic ephemeral TURN support via /api/ice (Cloudflare Calls / Metered / Coturn) + STUN.
- * - PBKDF2-stretched (100k iters) room hash slows offline brute-force of 12-digit codes.
- * - Mandatory Ephemeral ECDH P-256 + HKDF-SHA256 forward-secret AES-256-GCM encryption
- *   on EVERY transfer (combined with PBKDF2 password key + sender-verified proof when password is set).
+ * Direct Device-to-Device WebRTC P2P Sender (E2EE v3):
+ * - Always-on Ephemeral ECDH P-384 (192-bit CNSA curve) + Transcript-bound HKDF-SHA-384.
+ * - Optional Password mode strengthens key schedule with PBKDF2-SHA-512 (600,000 iterations)
+ *   and verifies Receiver's HMAC-SHA-384 proof BEFORE revealing metadata or streaming chunks.
+ * - Zero-Metadata-Leakage: Real filename, size, and MIME type travel strictly inside an
+ *   AES-256-GCM sealed envelope after mutual authentication succeeds.
+ * - Anti-Truncation Streaming: TLS 1.3-style XOR counter IVs, rich chunk AAD, and an
+ *   authenticated rolling SHA-384 EOF integrity seal.
  */
 export async function startSenderSession(
   source: { kind: 'file'; file: File } | { kind: 'text'; text: string },
@@ -202,7 +213,6 @@ export async function startSenderSession(
   const totalBytes = source.kind === 'file' ? source.file.size : textBytes!.byteLength;
   const totalChunks = totalBytes === 0 ? 0 : Math.ceil(totalBytes / CHUNK_SIZE);
 
-  // Prepare ephemeral ECDH P-256 keypair, optional password E2EE context, and dynamic ICE servers in parallel
   const [ecdh, iceConfig, e2eeData] = await Promise.all([
     generateEcdhKeyPair(),
     fetchIceServers(),
@@ -210,16 +220,13 @@ export async function startSenderSession(
   ]);
 
   if (hasPassword && e2eeData) {
-    passwordBits = await derivePasswordBits(
-      trimmedPassword,
-      base64ToBytes(e2eeData.handshake.salt),
-      e2eeData.handshake.iterations
-    );
+    passwordBits = e2eeData.passwordBits;
   }
 
-  const authChallenge = hasPassword ? generateAuthChallenge() : undefined;
+  const authChallenge = generateAuthChallenge();
 
-  const meta: TransferMeta = {
+  // Real metadata shown ONLY to the local sender UI and sealed inside AES-256-GCM after auth
+  const secretMeta: SecretMetaPayload = {
     kind: source.kind,
     name: source.kind === 'file' ? source.file.name : 'shared-text.txt',
     size: totalBytes,
@@ -229,9 +236,28 @@ export async function startSenderSession(
         : 'text/plain;charset=utf-8',
     totalChunks,
     chunkSize: CHUNK_SIZE,
+  };
+
+  const localDisplayMeta: TransferMeta = {
+    ...secretMeta,
     e2ee: e2eeData?.handshake,
     ecdhPub: ecdh.publicKeyB64,
     authChallenge,
+    protocolVersion: E2EE_PROTOCOL_VERSION,
+  };
+
+  // Opaque handshake header sent on wire / standby /ws relay — reveals ZERO filename, size, or MIME type
+  const opaqueWireMeta: TransferMeta = {
+    kind: 'file',
+    name: 'encrypted-payload.bin',
+    size: 0,
+    mimeType: 'application/octet-stream',
+    totalChunks: 0,
+    chunkSize: CHUNK_SIZE,
+    e2ee: e2eeData?.handshake,
+    ecdhPub: ecdh.publicKeyB64,
+    authChallenge,
+    protocolVersion: E2EE_PROTOCOL_VERSION,
   };
 
   const cleanup = () => {
@@ -262,6 +288,9 @@ export async function startSenderSession(
       pc = null;
     }
     activeLink = null;
+    wipeBytes(passwordBits);
+    passwordBits = null;
+    wipeBytes(textBytes);
   };
 
   const waitForAckWindow = (sentIndex: number): Promise<void> => {
@@ -278,10 +307,11 @@ export async function startSenderSession(
     });
   };
 
-  const streamAllChunks = async (link: ActiveLink, sessionKey: CryptoKey) => {
+  const streamAllChunks = async (link: ActiveLink, bundle: SessionKeyBundle) => {
     if (streamingStarted) return;
     streamingStarted = true;
     const speedMeter = new SpeedMeter();
+    const hasher = new RollingIntegrityHasher(bundle.transcriptHash);
     let bytesSent = 0;
 
     try {
@@ -291,23 +321,30 @@ export async function startSenderSession(
         const start = i * CHUNK_SIZE;
         const end = Math.min(start + CHUNK_SIZE, totalBytes);
         let rawChunk: Uint8Array;
+        let isTempBuffer = false;
 
         if (source.kind === 'file') {
           const buf = await source.file.slice(start, end).arrayBuffer();
           rawChunk = new Uint8Array(buf);
+          isTempBuffer = true;
         } else {
           rawChunk = textBytes!.subarray(start, end);
         }
 
-        const payload = await encryptChunk(sessionKey, i, rawChunk);
-        const frame = packChunkFrame(i, payload);
+        await hasher.update(i, rawChunk);
+        const encryptedPayload = await encryptChunkV3(bundle, i, totalChunks, rawChunk);
+        if (isTempBuffer) {
+          wipeBytes(rawChunk);
+        }
+
+        const frame = packChunkFrame(i, encryptedPayload);
 
         await waitForLinkDrain(link, () => closed);
         if (closed || !isLinkOpen(link)) return;
 
         sendLinkBinary(link, frame);
-        bytesSent += rawChunk.byteLength;
-        const speed = speedMeter.record(rawChunk.byteLength);
+        bytesSent += end - start;
+        const speed = speedMeter.record(end - start);
 
         callbacks.onProgress({
           bytesTransferred: bytesSent,
@@ -322,7 +359,9 @@ export async function startSenderSession(
       }
 
       if (!closed && isLinkOpen(link)) {
-        sendLinkJson(link, { type: 'eof' });
+        const finalDigest = await hasher.finalize();
+        const integritySeal = await sealIntegrityEof(bundle, finalDigest, totalChunks, totalBytes);
+        sendLinkJson(link, { type: 'eof', integritySeal });
       }
     } catch (err) {
       if (!closed) {
@@ -330,7 +369,7 @@ export async function startSenderSession(
         cleanup();
         callbacks.onError(
           'STREAM_ERROR',
-          err instanceof Error ? err.message : 'Failed while streaming chunks.'
+          err instanceof Error ? err.message : 'Failed while streaming encrypted chunks.'
         );
       }
     }
@@ -347,38 +386,60 @@ export async function startSenderSession(
     }
 
     try {
-      const sessionKey = await deriveSessionAesKey(
+      const bundle = await deriveSessionKeyBundle(
         ecdh.keyPair.privateKey,
         msg.ecdhPub,
-        activeCode,
+        {
+          code12: activeCode,
+          hasPassword,
+          senderEcdhPub: ecdh.publicKeyB64,
+          receiverEcdhPub: msg.ecdhPub,
+          authChallenge,
+          passwordSalt: e2eeData?.handshake.salt,
+        },
         passwordBits
       );
 
-      // Zero-knowledge sender-side verification: never stream a single encrypted chunk until receiver proves password
-      if (hasPassword && authChallenge) {
-        const valid = await verifyAuthProof(sessionKey, authChallenge, msg.proof);
-        if (!valid) {
-          failedProofAttempts++;
-          if (failedProofAttempts >= 3) {
-            sendLinkJson(link, {
-              type: 'error',
-              code: 'AUTH_FAILED',
-              message: 'Authentication failed.',
-            });
-            closed = true;
-            cleanup();
-            callbacks.onError('AUTH_FAILED', 'Unauthorized peer rejected.');
-          }
-          return;
+      // Mutual Zero-Knowledge Authentication: verify Receiver's transcript-bound HMAC-SHA-384 proof
+      // BEFORE revealing encrypted metadata or streaming a single byte!
+      const valid = await verifyMutualProof(
+        bundle.authKey,
+        'receiver-auth',
+        bundle.transcriptHash,
+        msg.proof
+      );
+      if (!valid) {
+        failedProofAttempts++;
+        if (failedProofAttempts >= 3) {
+          sendLinkJson(link, {
+            type: 'error',
+            code: 'AUTH_FAILED',
+            message: 'Authentication failed.',
+          });
+          closed = true;
+          cleanup();
+          callbacks.onError('AUTH_FAILED', 'Unauthorized peer rejected.');
         }
+        return;
       }
 
-      await streamAllChunks(link, sessionKey);
+      // Password bits no longer needed once session bundle is authenticated — wipe immediately
+      wipeBytes(passwordBits);
+      passwordBits = null;
+
+      // Send mutual sender proof + AES-256-GCM sealed real metadata envelope
+      const [sealedMeta, serverProof] = await Promise.all([
+        sealSecretMetadata(bundle, secretMeta),
+        createMutualProof(bundle.authKey, 'sender-auth', bundle.transcriptHash),
+      ]);
+
+      sendLinkJson(link, { type: 'meta_sealed', sealedMeta, serverProof });
+      await streamAllChunks(link, bundle);
     } catch {
       if (!closed) {
         closed = true;
         cleanup();
-        callbacks.onError('STREAM_ERROR', 'Failed to derive forward-secret session key.');
+        callbacks.onError('STREAM_ERROR', 'Failed to establish E2EE v3 session keys.');
       }
     }
   };
@@ -449,7 +510,7 @@ export async function startSenderSession(
     signalMesh = openSignalMesh(infoHash, peerId, 'sender', {
       onReady: () => {
         if (closed) return;
-        callbacks.onRegistered(code, meta);
+        callbacks.onRegistered(code, localDisplayMeta);
 
         keepaliveTimer = setInterval(() => {
           if (!closed && !activeLink) {
@@ -468,8 +529,9 @@ export async function startSenderSession(
 
       onLocalRelayOpen: (ws) => {
         if (closed || activeLink) return;
+        // Register ONLY opaqueWireMeta on standby /ws relay — real filename/size never exposed to relay!
         try {
-          ws.send(JSON.stringify({ type: 'register', code, hasPassword, meta }));
+          ws.send(JSON.stringify({ type: 'register', code, hasPassword, meta: opaqueWireMeta }));
         } catch {
           // Ignore
         }
@@ -578,7 +640,8 @@ export async function startSenderSession(
               signalMesh = null;
 
               callbacks.onPeerJoined();
-              sendLinkJson(link, { type: 'session_info', hasPassword, meta });
+              // Send opaqueWireMeta first; real metadata is sealed and sent only after mutual auth
+              sendLinkJson(link, { type: 'session_info', hasPassword, meta: opaqueWireMeta });
             };
 
             channel.onmessage = (ev) => {
@@ -673,6 +736,7 @@ export async function startSenderSession(
 
 export interface ReceiverSessionCallbacks {
   onSessionInfo: (meta: TransferMeta, hasPassword: boolean) => void;
+  onMetaDecrypted?: (meta: TransferMeta) => void;
   onProgress: (progress: TransferProgress) => void;
   onComplete: (
     result:
@@ -688,10 +752,10 @@ export interface ReceiverSessionHandle {
 }
 
 /**
- * Direct Device-to-Device WebRTC P2P Receiver:
- * - Dynamic ephemeral TURN via /api/ice + STUN for Symmetric NAT / strict firewalls.
- * - Mandatory Ephemeral ECDH P-256 + HKDF-SHA256 AES-256-GCM session decryption.
- * - Sends zero-knowledge password proof to Sender when password E2EE is enabled.
+ * Direct Device-to-Device WebRTC P2P Receiver (E2EE v3):
+ * - Ephemeral ECDH P-384 + Transcript-bound HKDF-SHA-384 + mutual HMAC-SHA-384 verification.
+ * - Decrypts sealed metadata envelope, decrypts chunks with anti-truncation AAD, and verifies
+ *   the end-to-end rolling SHA-384 EOF integrity seal before releasing the file/text.
  */
 export function startReceiverSession(
   code12: string,
@@ -702,9 +766,11 @@ export function startReceiverSession(
   let answerApplied = false;
   let fallbackTriggered = false;
   let activeLink: ActiveLink | null = null;
-  let sessionMeta: TransferMeta | null = null;
+  let handshakeMeta: TransferMeta | null = null;
+  let realMeta: TransferMeta | null = null;
   let sessionHasPassword = false;
-  let sessionKey: CryptoKey | null = null;
+  let keyBundle: SessionKeyBundle | null = null;
+  let integrityHasher: RollingIntegrityHasher | null = null;
 
   let pc: RTCPeerConnection | null = null;
   let dc: RTCDataChannel | null = null;
@@ -717,6 +783,7 @@ export function startReceiverSession(
   let expectedChunkIndex = 0;
   let bytesReceived = 0;
   let eofReceived = false;
+  let eofIntegritySeal: string | undefined = undefined;
   let processingChain = Promise.resolve();
   const speedMeter = new SpeedMeter();
 
@@ -733,6 +800,13 @@ export function startReceiverSession(
       clearTimeout(notFoundTimer);
       notFoundTimer = null;
     }
+  };
+
+  const wipeChunks = () => {
+    for (const c of chunks) {
+      wipeBytes(c);
+    }
+    chunks.length = 0;
   };
 
   const cleanup = () => {
@@ -756,11 +830,34 @@ export function startReceiverSession(
       pc = null;
     }
     activeLink = null;
+    if (keyBundle) {
+      wipeBytes(keyBundle.baseIv);
+      keyBundle = null;
+    }
   };
 
-  const maybeFinalize = () => {
-    if (closed || completed || !eofReceived || !sessionMeta) return;
-    if (expectedChunkIndex < sessionMeta.totalChunks) return;
+  const maybeFinalize = async () => {
+    if (closed || completed || !eofReceived || !realMeta || !keyBundle || !integrityHasher) return;
+    if (expectedChunkIndex < realMeta.totalChunks) return;
+
+    // Verify end-to-end authenticated rolling SHA-384 EOF seal before releasing payload
+    const localDigest = await integrityHasher.finalize();
+    const sealValid = await verifyIntegrityEof(
+      keyBundle,
+      eofIntegritySeal,
+      localDigest,
+      realMeta.totalChunks,
+      bytesReceived
+    );
+    if (!sealValid) {
+      if (!closed) {
+        closed = true;
+        wipeChunks();
+        cleanup();
+        callbacks.onError('DECRYPT_ERROR', 'End-to-end SHA-384 integrity verification failed.');
+      }
+      return;
+    }
 
     completed = true;
     closed = true;
@@ -768,7 +865,7 @@ export function startReceiverSession(
     sendLinkJson(activeLink, { type: 'complete_ack' });
     triggerHaptic([15, 40, 15]);
 
-    const finalMeta = sessionMeta;
+    const finalMeta = realMeta;
     setTimeout(() => cleanup(), 150);
 
     if (finalMeta.kind === 'text') {
@@ -779,21 +876,22 @@ export function startReceiverSession(
         merged.set(c, offset);
         offset += c.byteLength;
       }
-      chunks.length = 0;
+      wipeChunks();
       const text = new TextDecoder().decode(merged);
+      wipeBytes(merged);
       callbacks.onComplete({ kind: 'text', text, meta: finalMeta });
     } else {
       const blob = new Blob(chunks, {
         type: finalMeta.mimeType || 'application/octet-stream',
       });
-      chunks.length = 0;
+      wipeChunks();
       callbacks.onComplete({ kind: 'file', blob, meta: finalMeta });
     }
   };
 
   const handleIncomingBinary = (rawBuffer: ArrayBuffer, link: ActiveLink) => {
     processingChain = processingChain.then(async () => {
-      if (closed || !sessionMeta || !sessionKey) return;
+      if (closed || !realMeta || !keyBundle || !integrityHasher) return;
       try {
         const { chunkIndex, payload } = unpackChunkFrame(rawBuffer);
         if (chunkIndex !== expectedChunkIndex) {
@@ -802,41 +900,39 @@ export function startReceiverSession(
           );
         }
 
-        const plainBytes = await decryptChunk(sessionKey, chunkIndex, payload);
+        const plainBytes = await decryptChunkV3(keyBundle, chunkIndex, realMeta.totalChunks, payload);
+        await integrityHasher.update(chunkIndex, plainBytes);
 
-        const copy = new Uint8Array(new ArrayBuffer(plainBytes.byteLength));
-        copy.set(plainBytes);
-        chunks.push(copy);
-
+        chunks.push(plainBytes);
         expectedChunkIndex++;
-        bytesReceived += copy.byteLength;
-        const speed = speedMeter.record(copy.byteLength);
+        bytesReceived += plainBytes.byteLength;
+        const speed = speedMeter.record(plainBytes.byteLength);
 
         callbacks.onProgress({
           bytesTransferred: bytesReceived,
-          totalBytes: sessionMeta.size,
+          totalBytes: realMeta.size,
           chunksDone: expectedChunkIndex,
-          totalChunks: sessionMeta.totalChunks,
+          totalChunks: realMeta.totalChunks,
           percent:
-            sessionMeta.size === 0
+            realMeta.size === 0
               ? 100
-              : Math.min(100, (bytesReceived / sessionMeta.size) * 100),
+              : Math.min(100, (bytesReceived / realMeta.size) * 100),
           speedBytesPerSec: speed,
         });
 
         if (
           isLinkOpen(link) &&
           (expectedChunkIndex % Math.max(1, Math.floor(ACK_WINDOW / 2)) === 0 ||
-            expectedChunkIndex === sessionMeta.totalChunks)
+            expectedChunkIndex === realMeta.totalChunks)
         ) {
           sendLinkJson(link, { type: 'chunk_ack', upToIndex: chunkIndex });
         }
 
-        maybeFinalize();
+        await maybeFinalize();
       } catch (err) {
         if (!closed) {
           closed = true;
-          chunks.length = 0;
+          wipeChunks();
           cleanup();
           callbacks.onError(
             'DECRYPT_ERROR',
@@ -852,13 +948,49 @@ export function startReceiverSession(
     switch (msg.type) {
       case 'session_info':
         clearTimers();
-        sessionMeta = msg.meta;
+        handshakeMeta = msg.meta;
         sessionHasPassword = msg.hasPassword;
         callbacks.onSessionInfo(msg.meta, msg.hasPassword);
         break;
 
+      case 'meta_sealed':
+        processingChain = processingChain.then(async () => {
+          if (closed || !keyBundle || !handshakeMeta) return;
+          try {
+            // Verify Sender's mutual HMAC-SHA-384 authentication proof first
+            const senderValid = await verifyMutualProof(
+              keyBundle.authKey,
+              'sender-auth',
+              keyBundle.transcriptHash,
+              msg.serverProof
+            );
+            if (!senderValid) {
+              throw new Error('Sender authentication proof verification failed.');
+            }
+
+            const decrypted = await openSecretMetadata(keyBundle, msg.sealedMeta);
+            realMeta = {
+              ...handshakeMeta,
+              ...decrypted,
+            };
+            callbacks.onMetaDecrypted?.(realMeta);
+          } catch (err) {
+            if (!closed) {
+              closed = true;
+              wipeChunks();
+              cleanup();
+              callbacks.onError(
+                'DECRYPT_ERROR',
+                err instanceof Error ? err.message : 'Metadata authentication failed.'
+              );
+            }
+          }
+        });
+        break;
+
       case 'eof':
         eofReceived = true;
+        eofIntegritySeal = msg.integritySeal;
         processingChain = processingChain.then(() => maybeFinalize());
         break;
 
@@ -866,7 +998,7 @@ export function startReceiverSession(
       case 'peer_disconnected':
         if (!completed) {
           closed = true;
-          chunks.length = 0;
+          wipeChunks();
           cleanup();
           callbacks.onError('PEER_DISCONNECTED', msg.reason ?? 'peer_closed');
         }
@@ -875,7 +1007,7 @@ export function startReceiverSession(
       case 'error':
         if (!completed) {
           closed = true;
-          chunks.length = 0;
+          wipeChunks();
           cleanup();
           callbacks.onError(msg.code, msg.message);
         }
@@ -953,7 +1085,7 @@ export function startReceiverSession(
       channel.onclose = () => {
         if (activeLink?.kind === 'webrtc' && !closed && !completed) {
           closed = true;
-          chunks.length = 0;
+          wipeChunks();
           cleanup();
           callbacks.onError('PEER_DISCONNECTED', 'peer_closed');
         }
@@ -967,20 +1099,20 @@ export function startReceiverSession(
           }
           if (!activeLink && answerApplied) {
             closed = true;
-            chunks.length = 0;
+            wipeChunks();
             cleanup();
             callbacks.onError('NAT_BLOCKED', 'Symmetric NAT or strict firewall blocked direct P2P.');
             return;
           }
           if (activeLink?.kind === 'webrtc') {
             closed = true;
-            chunks.length = 0;
+            wipeChunks();
             cleanup();
             callbacks.onError('PEER_DISCONNECTED', 'p2p_disconnected');
           }
         } else if (conn.connectionState === 'disconnected' && activeLink?.kind === 'webrtc') {
           closed = true;
-          chunks.length = 0;
+          wipeChunks();
           cleanup();
           callbacks.onError('PEER_DISCONNECTED', 'p2p_disconnected');
         }
@@ -1021,7 +1153,7 @@ export function startReceiverSession(
         onLocalRelayClose: () => {
           if (activeLink?.kind === 'ws_fallback' && !closed && !completed) {
             closed = true;
-            chunks.length = 0;
+            wipeChunks();
             cleanup();
             callbacks.onError('PEER_DISCONNECTED', 'relay_closed');
           }
@@ -1113,46 +1245,64 @@ export function startReceiverSession(
 
   return {
     unlockAndStart: async (password?: string): Promise<boolean> => {
-      if (closed || !sessionMeta || !sessionMeta.ecdhPub || !isLinkOpen(activeLink)) return false;
+      if (
+        closed ||
+        !handshakeMeta ||
+        !handshakeMeta.ecdhPub ||
+        !handshakeMeta.authChallenge ||
+        !isLinkOpen(activeLink)
+      ) {
+        return false;
+      }
 
       let passwordBits: Uint8Array<ArrayBuffer> | null = null;
       if (sessionHasPassword) {
         const trimmed = password?.trim() ?? '';
-        if (!trimmed || !sessionMeta.e2ee) return false;
-        const verified = await unlockE2EEContext(trimmed, sessionMeta.e2ee);
-        if (!verified) return false;
-        passwordBits = await derivePasswordBits(
-          trimmed,
-          base64ToBytes(sessionMeta.e2ee.salt),
-          sessionMeta.e2ee.iterations
+        if (!trimmed || !handshakeMeta.e2ee) return false;
+        const unlocked = await unlockE2EEContextWithBits(trimmed, handshakeMeta.e2ee);
+        if (!unlocked) return false;
+        passwordBits = unlocked.passwordBits;
+      }
+
+      try {
+        const receiverEcdh = await generateEcdhKeyPair();
+        const bundle = await deriveSessionKeyBundle(
+          receiverEcdh.keyPair.privateKey,
+          handshakeMeta.ecdhPub,
+          {
+            code12,
+            hasPassword: sessionHasPassword,
+            senderEcdhPub: handshakeMeta.ecdhPub,
+            receiverEcdhPub: receiverEcdh.publicKeyB64,
+            authChallenge: handshakeMeta.authChallenge,
+            passwordSalt: handshakeMeta.e2ee?.salt,
+          },
+          passwordBits
         );
+
+        keyBundle = bundle;
+        integrityHasher = new RollingIntegrityHasher(bundle.transcriptHash);
+
+        const proof = await createMutualProof(
+          bundle.authKey,
+          'receiver-auth',
+          bundle.transcriptHash
+        );
+
+        sendLinkJson(activeLink, {
+          type: 'ready',
+          ecdhPub: receiverEcdh.publicKeyB64,
+          proof,
+        });
+        return true;
+      } finally {
+        wipeBytes(passwordBits);
       }
-
-      const receiverEcdh = await generateEcdhKeyPair();
-      const derivedKey = await deriveSessionAesKey(
-        receiverEcdh.keyPair.privateKey,
-        sessionMeta.ecdhPub,
-        code12,
-        passwordBits
-      );
-      sessionKey = derivedKey;
-
-      let proof: string | undefined;
-      if (sessionHasPassword && sessionMeta.authChallenge) {
-        proof = await createAuthProof(derivedKey, sessionMeta.authChallenge);
-      }
-
-      sendLinkJson(activeLink, {
-        type: 'ready',
-        ecdhPub: receiverEcdh.publicKeyB64,
-        proof,
-      });
-      return true;
     },
     cancel: () => {
       if (closed) return;
       closed = true;
-      chunks.length = 0;
+      wipeChunks();
       sendLinkJson(activeLink, { type: 'cancel', reason: 'receiver_cancelled' });
       cleanup();
     },

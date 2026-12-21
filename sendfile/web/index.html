@@ -169,7 +169,7 @@
             <input type="checkbox" id="usePasswordCheck" />
             <span>
               <strong id="pwToggleTitle" style="display:block;font-size:0.9rem">Đặt mật khẩu (Mã hóa đầu-cuối)</strong>
-              <span id="pwToggleHint" style="font-size:0.78rem;color:var(--ink-muted)">Mã hóa AES-256-GCM + PBKDF2 ngay trên trình duyệt trước khi gửi.</span>
+              <span id="pwToggleHint" style="font-size:0.78rem;color:var(--ink-muted)">Bảo vệ thêm bằng PBKDF2-SHA-512 (600.000 vòng) kết hợp ECDH P-384, ẩn toàn bộ tên tệp và chứng thực hai chiều.</span>
             </span>
           </label>
 
@@ -295,8 +295,10 @@
       ];
       const CHUNK_SIZE = 63 * 1024;
       const ACK_WINDOW = 8;
-      const PBKDF2_ITERS = 210000;
-      const VERIFIER_SENTINEL = 'SENDFILE-E2EE-AES256GCM-V1';
+      const PBKDF2_ITERS = 600000;
+      const ROOM_HASH_ITERS = 150000;
+      const SALT_BYTES = 32;
+      const VERIFIER_SENTINEL = 'SENDFILE-E2EE-AES256GCM-V3';
 
       const COPY = {
         vi: {
@@ -304,7 +306,7 @@
           dropTitle: 'Kéo thả tệp vào đây hoặc chọn từ máy', dropMeta: 'Truyền trực tiếp P2P · 63 KB mỗi mảnh',
           chooseFile: 'Chọn tệp', changeFile: 'Đổi tệp', textLabel: 'Nội dung văn bản',
           textPh: 'Dán văn bản hoặc liên kết cần gửi...', pwTitle: 'Đặt mật khẩu (Mã hóa đầu-cuối)',
-          pwHint: 'Mã hóa AES-256-GCM + PBKDF2 ngay trên trình duyệt trước khi gửi.', pwPh: 'Nhập mật khẩu...',
+          pwHint: 'Bảo vệ thêm bằng PBKDF2-SHA-512 (600.000 vòng) kết hợp ECDH P-384, ẩn toàn bộ tên tệp và chứng thực hai chiều.', pwPh: 'Nhập mật khẩu...',
           createBtn: 'Tạo mã 12 số & QR', waitTitle: 'Chờ thiết bị nhận kết nối',
           waitSub: 'Giữ tab này mở cho đến khi truyền xong.', waitCode: 'Mã 12 chữ số',
           copyCode: 'Chép mã', copyLink: 'Chép link', copied: 'Đã chép', qrCap: 'Quét QR để tự điền mã',
@@ -329,7 +331,7 @@
           dropTitle: 'Drop a file here or browse', dropMeta: 'Direct P2P stream · 63 KB chunks',
           chooseFile: 'Choose File', changeFile: 'Change File', textLabel: 'Text content',
           textPh: 'Paste text or links to send...', pwTitle: 'Password protect (Client-side E2EE)',
-          pwHint: 'Encrypted with AES-256-GCM + PBKDF2 in your browser before sending.', pwPh: 'Enter password...',
+          pwHint: 'Adds PBKDF2-SHA-512 (600,000 iters) + ECDH P-384, encrypted metadata & mutual proof.', pwPh: 'Enter password...',
           createBtn: 'Generate Code & QR', waitTitle: 'Waiting for receiver',
           waitSub: 'Keep this tab open until the transfer finishes.', waitCode: '12-Digit Code',
           copyCode: 'Copy Code', copyLink: 'Copy Link', copied: 'Copied', qrCap: 'Scan QR to pre-fill code',
@@ -548,7 +550,7 @@
         const enc = new TextEncoder();
         const mat = await crypto.subtle.importKey('raw', enc.encode(code12), 'PBKDF2', false, ['deriveBits']);
         const bits = await crypto.subtle.deriveBits(
-          { name: 'PBKDF2', salt: enc.encode('sendfile-p2p-room-v2'), iterations: 100000, hash: 'SHA-256' },
+          { name: 'PBKDF2', salt: enc.encode('sendfile-p2p-room-v2'), iterations: ROOM_HASH_ITERS, hash: 'SHA-256' },
           mat,
           80
         );
@@ -604,51 +606,185 @@
         });
       }
 
-      function aadBytes(index) {
-        const b = new Uint8Array(4);
-        new DataView(b.buffer).setUint32(0, index >>> 0, false);
-        return b;
-      }
+      const wipeBytes = (u) => { if (u && u.byteLength) u.fill(0); };
+      const ctEqual = (a, b) => {
+        if (a.byteLength !== b.byteLength) return false;
+        let d = 0; for (let i = 0; i < a.byteLength; i++) d |= a[i] ^ b[i];
+        return d === 0;
+      };
+      const genChallenge = () => toB64(crypto.getRandomValues(new Uint8Array(32)));
 
-      async function deriveKey(password, salt, iterations = PBKDF2_ITERS) {
-        const mat = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
-        return crypto.subtle.deriveKey(
-          { name: 'PBKDF2', salt, iterations, hash: 'SHA-256' },
-          mat,
-          { name: 'AES-GCM', length: 256 },
-          false,
-          ['encrypt', 'decrypt']
-        );
+      async function derivePwBits(password, salt, iterations = PBKDF2_ITERS, hash = 'SHA-512') {
+        const pwBytes = new TextEncoder().encode(password);
+        try {
+          const mat = await crypto.subtle.importKey('raw', pwBytes, 'PBKDF2', false, ['deriveBits']);
+          return new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations, hash }, mat, 256));
+        } finally {
+          wipeBytes(pwBytes);
+        }
       }
 
       async function createE2EE(password) {
-        const salt = crypto.getRandomValues(new Uint8Array(16));
-        const key = await deriveKey(password, salt, PBKDF2_ITERS);
+        const salt = crypto.getRandomValues(new Uint8Array(SALT_BYTES));
+        const passwordBits = await derivePwBits(password, salt, PBKDF2_ITERS, 'SHA-512');
+        const key = await crypto.subtle.importKey('raw', passwordBits, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
         const verifyIv = crypto.getRandomValues(new Uint8Array(12));
         const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: verifyIv }, key, new TextEncoder().encode(VERIFIER_SENTINEL));
-        return { key, handshake: { salt: toB64(salt), iterations: PBKDF2_ITERS, verifyIv: toB64(verifyIv), verifier: toB64(new Uint8Array(ct)) } };
+        return { passwordBits, handshake: { salt: toB64(salt), iterations: PBKDF2_ITERS, hash: 'SHA-512', verifyIv: toB64(verifyIv), verifier: toB64(new Uint8Array(ct)) } };
       }
 
-      async function unlockE2EE(password, hs) {
+      async function unlockE2EEBits(password, hs) {
         try {
-          const key = await deriveKey(password, fromB64(hs.salt), hs.iterations);
+          const hash = hs.hash === 'SHA-256' ? 'SHA-256' : 'SHA-512';
+          const passwordBits = await derivePwBits(password, fromB64(hs.salt), hs.iterations, hash);
+          const key = await crypto.subtle.importKey('raw', passwordBits, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
           const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromB64(hs.verifyIv) }, key, fromB64(hs.verifier));
-          return new TextDecoder().decode(pt) === VERIFIER_SENTINEL ? key : null;
+          const dec = new TextDecoder().decode(pt);
+          if (dec !== VERIFIER_SENTINEL && dec !== 'SENDFILE-E2EE-AES256GCM-V1') { wipeBytes(passwordBits); return null; }
+          return passwordBits;
         } catch {
           return null;
         }
       }
 
-      async function encryptChunk(key, index, raw) {
-        const iv = crypto.getRandomValues(new Uint8Array(12));
-        const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: aadBytes(index) }, key, raw));
-        const out = new Uint8Array(12 + ct.byteLength);
-        out.set(iv, 0); out.set(ct, 12);
-        return out;
+      async function genEcdh() {
+        const kp = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-384' }, false, ['deriveBits']);
+        const raw = await crypto.subtle.exportKey('raw', kp.publicKey);
+        return { keyPair: kp, pubB64: toB64(new Uint8Array(raw)) };
       }
 
-      async function decryptChunk(key, index, payload) {
-        return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: payload.subarray(0, 12), additionalData: aadBytes(index) }, key, payload.subarray(12)));
+      async function transcriptHash(t) {
+        const s = JSON.stringify(['sendfile-e2ee-v3', t.code12, t.hasPassword ? 1 : 0, t.senderEcdhPub, t.receiverEcdhPub, t.authChallenge, t.passwordSalt || '']);
+        return new Uint8Array(await crypto.subtle.digest('SHA-384', new TextEncoder().encode(s)));
+      }
+
+      async function deriveBundle(ownPriv, peerPubB64, t, pwBits) {
+        const peerRaw = fromB64(peerPubB64);
+        if (peerRaw.byteLength !== 97 || peerRaw[0] !== 0x04) throw new Error('Invalid ECDH P-384 key');
+        const peerPub = await crypto.subtle.importKey('raw', peerRaw, { name: 'ECDH', namedCurve: 'P-384' }, false, []);
+        const ecdhBits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: peerPub }, ownPriv, 384));
+        const ikm = new Uint8Array(ecdhBits.byteLength + (pwBits ? pwBits.byteLength : 0));
+        ikm.set(ecdhBits, 0);
+        if (pwBits) ikm.set(pwBits, ecdhBits.byteLength);
+        wipeBytes(ecdhBits);
+        try {
+          const th = await transcriptHash(t);
+          const hkdf = await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveKey', 'deriveBits']);
+          const enc = new TextEncoder();
+          const [chunkKey, metaKey, authKey, baseIvBuf] = await Promise.all([
+            crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-384', salt: th, info: enc.encode('sendfile-v3-chunk-aes256gcm') }, hkdf, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']),
+            crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-384', salt: th, info: enc.encode('sendfile-v3-meta-aes256gcm') }, hkdf, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']),
+            crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-384', salt: th, info: enc.encode('sendfile-v3-mutual-hmac-sha384') }, hkdf, { name: 'HMAC', hash: 'SHA-384', length: 384 }, false, ['sign', 'verify']),
+            crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-384', salt: th, info: enc.encode('sendfile-v3-chunk-base-iv-96') }, hkdf, 96),
+          ]);
+          return { chunkKey, metaKey, authKey, baseIv: new Uint8Array(baseIvBuf), th };
+        } finally {
+          wipeBytes(ikm);
+        }
+      }
+
+      async function makeProof(authKey, role, th) {
+        const pre = new TextEncoder().encode(`sendfile-v3:${role}:`);
+        const buf = new Uint8Array(pre.byteLength + th.byteLength);
+        buf.set(pre, 0); buf.set(th, pre.byteLength);
+        return toB64(new Uint8Array(await crypto.subtle.sign('HMAC', authKey, buf)));
+      }
+
+      async function checkProof(authKey, role, th, b64) {
+        if (!b64 || typeof b64 !== 'string') return false;
+        try {
+          const prov = fromB64(b64);
+          if (prov.byteLength !== 48) return false;
+          const pre = new TextEncoder().encode(`sendfile-v3:${role}:`);
+          const buf = new Uint8Array(pre.byteLength + th.byteLength);
+          buf.set(pre, 0); buf.set(th, pre.byteLength);
+          const exp = new Uint8Array(await crypto.subtle.sign('HMAC', authKey, buf));
+          return ctEqual(exp, prov);
+        } catch { return false; }
+      }
+
+      async function sealMeta(bundle, obj) {
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const pt = new TextEncoder().encode(JSON.stringify(obj));
+        const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: bundle.th }, bundle.metaKey, pt));
+        wipeBytes(pt);
+        const out = new Uint8Array(12 + ct.byteLength);
+        out.set(iv, 0); out.set(ct, 12);
+        return toB64(out);
+      }
+
+      async function openMeta(bundle, b64) {
+        const raw = fromB64(b64);
+        const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.subarray(0, 12), additionalData: bundle.th }, bundle.metaKey, raw.subarray(12));
+        return JSON.parse(new TextDecoder().decode(pt));
+      }
+
+      function xorIv(baseIv, idx) {
+        const iv = baseIv.slice();
+        const v = new DataView(iv.buffer);
+        v.setUint32(4, v.getUint32(4, false) ^ (Math.floor(idx / 0x100000000) >>> 0), false);
+        v.setUint32(8, v.getUint32(8, false) ^ (idx >>> 0), false);
+        return iv;
+      }
+
+      function richAad(idx, total, th) {
+        const a = new Uint8Array(9 + th.byteLength);
+        const v = new DataView(a.buffer);
+        v.setUint32(0, idx >>> 0, false);
+        v.setUint32(4, total >>> 0, false);
+        a[8] = idx === total - 1 ? 1 : 0;
+        a.set(th, 9);
+        return a;
+      }
+
+      async function encryptChunkV3(bundle, idx, total, raw) {
+        return new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: xorIv(bundle.baseIv, idx), additionalData: richAad(idx, total, bundle.th) }, bundle.chunkKey, raw));
+      }
+
+      async function decryptChunkV3(bundle, idx, total, ct) {
+        return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: xorIv(bundle.baseIv, idx), additionalData: richAad(idx, total, bundle.th) }, bundle.chunkKey, ct));
+      }
+
+      function createRollingHasher(th) {
+        let st = null;
+        return {
+          async update(idx, pt) {
+            if (!st) {
+              const p = new TextEncoder().encode('sendfile-integrity-v3:');
+              const b = new Uint8Array(p.byteLength + th.byteLength); b.set(p, 0); b.set(th, p.byteLength);
+              st = new Uint8Array(await crypto.subtle.digest('SHA-384', b));
+            }
+            const c = new Uint8Array(st.byteLength + 4 + pt.byteLength);
+            c.set(st, 0); new DataView(c.buffer).setUint32(st.byteLength, idx >>> 0, false); c.set(pt, st.byteLength + 4);
+            st = new Uint8Array(await crypto.subtle.digest('SHA-384', c));
+          },
+          async finalize() {
+            if (!st) {
+              const p = new TextEncoder().encode('sendfile-integrity-v3:empty:');
+              const b = new Uint8Array(p.byteLength + th.byteLength); b.set(p, 0); b.set(th, p.byteLength);
+              st = new Uint8Array(await crypto.subtle.digest('SHA-384', b));
+            }
+            return st;
+          },
+        };
+      }
+
+      async function sealEof(bundle, digest, totalChunks, totalBytes) {
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const pt = new TextEncoder().encode(JSON.stringify({ digest: toB64(digest), totalChunks, totalBytes }));
+        const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: bundle.th }, bundle.metaKey, pt));
+        const out = new Uint8Array(12 + ct.byteLength); out.set(iv, 0); out.set(ct, 12);
+        return toB64(out);
+      }
+
+      async function verifyEof(bundle, sealB64, expDigest, expChunks, expBytes) {
+        if (!sealB64) return false;
+        try {
+          const raw = fromB64(sealB64);
+          const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.subarray(0, 12), additionalData: bundle.th }, bundle.metaKey, raw.subarray(12));
+          const p = JSON.parse(new TextDecoder().decode(pt));
+          return p.totalChunks === expChunks && p.totalBytes === expBytes && ctEqual(fromB64(p.digest), expDigest);
+        } catch { return false; }
       }
 
       function packFrame(index, payload) {
@@ -728,7 +864,8 @@
       let mode = 'send', sendKind = 'file', selectedFile = null;
       let currentCode = '', currentDownloadUrl = null;
       let activeCleanup = null, activeDc = null;
-      let recvMeta = null, recvKey = null, recvChunks = [], recvExpected = 0, recvBytes = 0, recvEof = false, recvChain = Promise.resolve();
+      let recvCode = '', recvWireMeta = null, recvMeta = null, recvEcdh = null, recvBundle = null, recvHasher = null, recvEofSeal = null;
+      let recvChunks = [], recvExpected = 0, recvBytes = 0, recvEof = false, recvChain = Promise.resolve();
       let speedSamples = [];
 
       const recordSpeed = (bytes) => {
@@ -871,23 +1008,31 @@
         const textBytes = sendKind === 'text' ? new TextEncoder().encode(textVal) : null;
         const totalSize = sendKind === 'file' ? selectedFile.size : textBytes.byteLength;
         const totalChunks = totalSize === 0 ? 0 : Math.ceil(totalSize / CHUNK_SIZE);
-        let key = null, handshake;
-        if (usePw) { const e2 = await createE2EE(pw); key = e2.key; handshake = e2.handshake; }
+        let passwordBits = null, handshake;
+        if (usePw) { const e2 = await createE2EE(pw); passwordBits = e2.passwordBits; handshake = e2.handshake; }
+        const senderEcdh = await genEcdh();
+        const authChallenge = genChallenge();
 
-        const meta = {
+        const secretMeta = {
           kind: sendKind,
           name: sendKind === 'file' ? selectedFile.name : 'shared-text.txt',
           size: totalSize,
           mimeType: sendKind === 'file' ? (selectedFile.type || 'application/octet-stream') : 'text/plain;charset=utf-8',
-          totalChunks, chunkSize: CHUNK_SIZE, e2ee: handshake,
+          totalChunks, chunkSize: CHUNK_SIZE,
+        };
+        const wireMeta = {
+          kind: 'file', name: 'encrypted-payload.bin', size: 0, mimeType: 'application/octet-stream',
+          totalChunks: 0, chunkSize: CHUNK_SIZE, protocolVersion: 3,
+          ecdhPub: senderEcdh.pubB64, authChallenge, e2ee: handshake,
         };
 
         teardownActive(true);
         speedSamples = [];
-        let closed = false, completed = false, paired = null, pc = null, mesh = null, keepalive = null, lastAck = -1, ackRes = null;
+        let closed = false, completed = false, paired = null, pc = null, mesh = null, keepalive = null, lastAck = -1, ackRes = null, failedAuth = 0;
 
         activeCleanup = () => {
           closed = true;
+          wipeBytes(passwordBits);
           if (keepalive) clearInterval(keepalive);
           mesh?.close();
           try { activeDc?.close(); } catch {}
@@ -907,7 +1052,7 @@
               if (closed) return;
               currentCode = code;
               $('generatedCodeText').textContent = fmtCode(code);
-              $('waitMetaLine').textContent = `${meta.name} · ${fmtBytes(meta.size)} · ${usePw ? 'AES-256-GCM' : 'Direct P2P'}`;
+              $('waitMetaLine').textContent = `${secretMeta.name} · ${fmtBytes(secretMeta.size)} · ${usePw ? 'E2EE · ECDH P-384 · AES-256-GCM' : 'ECDH P-384 · AES-256-GCM'}`;
               const baseHref = location.protocol === 'file:' ? 'http://localhost:3000/' : `${location.origin}${location.pathname}`;
               const qrBox = $('qrBox');
               qrBox.textContent = '';
@@ -937,10 +1082,10 @@
                     if (keepalive) clearInterval(keepalive);
                     mesh?.close(); mesh = null;
                     $('streamHeading').textContent = tr().sending;
-                    $('streamFileName').textContent = meta.name;
-                    updateProgress(0, meta.size, 0, meta.totalChunks, 0);
+                    $('streamFileName').textContent = secretMeta.name;
+                    updateProgress(0, secretMeta.size, 0, secretMeta.totalChunks, 0);
                     showView('streamingView');
-                    dc.send(JSON.stringify({ type: 'session_info', hasPassword: usePw, meta }));
+                    dc.send(JSON.stringify({ type: 'session_info', hasPassword: usePw, meta: wireMeta }));
                   };
                   dc.onmessage = async (mEv) => {
                     if (closed || typeof mEv.data !== 'string') return;
@@ -949,25 +1094,51 @@
                       lastAck = Math.max(lastAck, msg.upToIndex);
                       if (ackRes) ackRes();
                     } else if (msg.type === 'ready') {
-                      let sent = 0;
-                      for (let i = 0; i < totalChunks; i++) {
-                        if (closed || dc.readyState !== 'open') return;
-                        const start = i * CHUNK_SIZE, end = Math.min(start + CHUNK_SIZE, totalSize);
-                        const raw = sendKind === 'file' ? new Uint8Array(await selectedFile.slice(start, end).arrayBuffer()) : textBytes.subarray(start, end);
-                        const payload = key ? await encryptChunk(key, i, raw) : raw;
-                        while (dc.bufferedAmount > 512 * 1024 && dc.readyState === 'open' && !closed) {
-                          await new Promise((r) => setTimeout(r, 20));
+                      try {
+                        if (!msg.ecdhPub) throw new Error('Missing ECDH key');
+                        const bundle = await deriveBundle(senderEcdh.keyPair.privateKey, msg.ecdhPub, {
+                          code12: code, hasPassword: usePw, senderEcdhPub: senderEcdh.pubB64,
+                          receiverEcdhPub: msg.ecdhPub, authChallenge, passwordSalt: handshake?.salt,
+                        }, passwordBits);
+                        const ok = await checkProof(bundle.authKey, 'receiver-auth', bundle.th, msg.proof);
+                        if (!ok) {
+                          if (++failedAuth >= 3) {
+                            dc.send(JSON.stringify({ type: 'error', code: 'AUTH_FAILED' }));
+                            teardownActive(false); $('errorMsg').textContent = tr().errDecrypt; showView('errorView');
+                          }
+                          return;
                         }
-                        dc.send(packFrame(i, payload));
-                        sent += raw.byteLength;
-                        updateProgress(sent, totalSize, i + 1, totalChunks, recordSpeed(raw.byteLength));
-                        if (i - lastAck >= ACK_WINDOW) {
-                          await new Promise((r) => {
-                            ackRes = () => { if (i - lastAck < ACK_WINDOW || closed) { ackRes = null; r(); } };
-                          });
+                        const [sealedMeta, serverProof] = await Promise.all([
+                          sealMeta(bundle, secretMeta),
+                          makeProof(bundle.authKey, 'sender-auth', bundle.th),
+                        ]);
+                        dc.send(JSON.stringify({ type: 'meta_sealed', sealedMeta, serverProof }));
+
+                        const hasher = createRollingHasher(bundle.th);
+                        let sent = 0;
+                        for (let i = 0; i < totalChunks; i++) {
+                          if (closed || dc.readyState !== 'open') return;
+                          const start = i * CHUNK_SIZE, end = Math.min(start + CHUNK_SIZE, totalSize);
+                          const raw = sendKind === 'file' ? new Uint8Array(await selectedFile.slice(start, end).arrayBuffer()) : textBytes.subarray(start, end);
+                          await hasher.update(i, raw);
+                          const payload = await encryptChunkV3(bundle, i, totalChunks, raw);
+                          while (dc.bufferedAmount > 512 * 1024 && dc.readyState === 'open' && !closed) {
+                            await new Promise((r) => setTimeout(r, 20));
+                          }
+                          dc.send(packFrame(i, payload));
+                          sent += raw.byteLength;
+                          updateProgress(sent, totalSize, i + 1, totalChunks, recordSpeed(raw.byteLength));
+                          if (i - lastAck >= ACK_WINDOW) {
+                            await new Promise((r) => {
+                              ackRes = () => { if (i - lastAck < ACK_WINDOW || closed) { ackRes = null; r(); } };
+                            });
+                          }
                         }
+                        const integritySeal = await sealEof(bundle, await hasher.finalize(), totalChunks, totalSize);
+                        if (!closed && dc.readyState === 'open') dc.send(JSON.stringify({ type: 'eof', integritySeal }));
+                      } catch {
+                        teardownActive(false); $('errorMsg').textContent = tr().errDecrypt; showView('errorView');
                       }
-                      if (!closed && dc.readyState === 'open') dc.send(JSON.stringify({ type: 'eof' }));
                     } else if (msg.type === 'complete_ack') {
                       completed = true;
                       setTimeout(() => teardownActive(false), 150);
@@ -1026,8 +1197,14 @@
       $('receiveCodeInput').addEventListener('input', (e) => { e.target.value = fmtCode(e.target.value); });
 
       // ---------- DIRECT P2P RECEIVER ----------
-      function finalizeReceive() {
-        if (!recvEof || !recvMeta || recvExpected < recvMeta.totalChunks) return;
+      async function finalizeReceive() {
+        if (!recvEof || !recvMeta || !recvBundle || !recvHasher || recvExpected < recvMeta.totalChunks) return;
+        const ok = await verifyEof(recvBundle, recvEofSeal, await recvHasher.finalize(), recvMeta.totalChunks, recvMeta.size);
+        if (!ok) {
+          teardownActive(false); recvChunks.length = 0;
+          $('errorMsg').textContent = tr().errDecrypt; showView('errorView');
+          return;
+        }
         if (activeDc && activeDc.readyState === 'open') activeDc.send(JSON.stringify({ type: 'complete_ack' }));
         setTimeout(() => teardownActive(false), 150);
 
@@ -1074,6 +1251,18 @@
         showView('completeView');
       }
 
+      async function sendReceiverReady(pwBits) {
+        if (!recvWireMeta || !recvEcdh || !activeDc || activeDc.readyState !== 'open') return;
+        recvBundle = await deriveBundle(recvEcdh.keyPair.privateKey, recvWireMeta.ecdhPub, {
+          code12: recvCode, hasPassword: Boolean(recvWireMeta.e2ee),
+          senderEcdhPub: recvWireMeta.ecdhPub, receiverEcdhPub: recvEcdh.pubB64,
+          authChallenge: recvWireMeta.authChallenge, passwordSalt: recvWireMeta.e2ee?.salt,
+        }, pwBits);
+        recvHasher = createRollingHasher(recvBundle.th);
+        const proof = await makeProof(recvBundle.authKey, 'receiver-auth', recvBundle.th);
+        activeDc.send(JSON.stringify({ type: 'ready', ecdhPub: recvEcdh.pubB64, proof }));
+      }
+
       async function startReceive(rawCode) {
         const code = parseCode(rawCode);
         const errEl = $('recvValidationErr');
@@ -1082,7 +1271,8 @@
 
         teardownActive(true);
         revokeDownloadUrl();
-        recvMeta = null; recvKey = null; recvChunks = []; recvExpected = 0; recvBytes = 0; recvEof = false;
+        recvCode = code; recvWireMeta = null; recvMeta = null; recvEcdh = null; recvBundle = null; recvHasher = null; recvEofSeal = null;
+        recvChunks = []; recvExpected = 0; recvBytes = 0; recvEof = false;
         recvChain = Promise.resolve(); speedSamples = [];
         showView('receiveConnecting');
 
@@ -1119,22 +1309,44 @@
             if (typeof ev.data === 'string') {
               const msg = JSON.parse(ev.data);
               if (msg.type === 'session_info') {
-                recvMeta = msg.meta;
-                if (msg.hasPassword) {
-                  $('unlockMeta').textContent = `${msg.meta.name} · ${fmtBytes(msg.meta.size)} · AES-256-GCM`;
-                  $('unlockErr').classList.add('hidden');
-                  $('unlockPasswordInput').value = '';
-                  showView('receiveUnlock');
-                } else {
-                  $('streamHeading').textContent = tr().receiving;
-                  $('streamFileName').textContent = msg.meta.name;
-                  updateProgress(0, msg.meta.size, 0, msg.meta.totalChunks, 0);
-                  showView('streamingView');
-                  dc.send(JSON.stringify({ type: 'ready' }));
-                }
+                recvWireMeta = msg.meta;
+                recvChain = recvChain.then(async () => {
+                  recvEcdh = await genEcdh();
+                  if (closed) return;
+                  if (msg.hasPassword) {
+                    $('unlockMeta').textContent = 'E2EE · ECDH P-384 · AES-256-GCM';
+                    $('unlockErr').classList.add('hidden');
+                    $('unlockPasswordInput').value = '';
+                    showView('receiveUnlock');
+                  } else {
+                    $('streamHeading').textContent = tr().receiving;
+                    $('streamFileName').textContent = 'ECDH P-384 · AES-256-GCM';
+                    updateProgress(0, 0, 0, 0, 0);
+                    showView('streamingView');
+                    await sendReceiverReady(null);
+                  }
+                });
+              } else if (msg.type === 'meta_sealed') {
+                recvChain = recvChain.then(async () => {
+                  if (closed || !recvBundle) return;
+                  try {
+                    const ok = await checkProof(recvBundle.authKey, 'sender-auth', recvBundle.th, msg.serverProof);
+                    if (!ok) throw new Error('Invalid sender proof');
+                    recvMeta = await openMeta(recvBundle, msg.sealedMeta);
+                    $('streamFileName').textContent = recvMeta.name;
+                    updateProgress(0, recvMeta.size, 0, recvMeta.totalChunks, 0);
+                  } catch {
+                    teardownActive(false); recvChunks.length = 0;
+                    $('errorMsg').textContent = tr().errDecrypt; showView('errorView');
+                  }
+                });
               } else if (msg.type === 'eof') {
                 recvEof = true;
-                recvChain = recvChain.then(() => { completed = true; finalizeReceive(); });
+                recvEofSeal = msg.integritySeal || null;
+                recvChain = recvChain.then(async () => { completed = true; await finalizeReceive(); });
+              } else if (msg.type === 'error') {
+                teardownActive(false); recvChunks.length = 0;
+                $('errorMsg').textContent = tr().errDecrypt; showView('errorView');
               } else if (msg.type === 'cancel' && !completed) {
                 teardownActive(false); recvChunks.length = 0;
                 $('errorMsg').textContent = tr().errPeer; showView('errorView');
@@ -1143,11 +1355,12 @@
             }
             const buf = ev.data;
             recvChain = recvChain.then(async () => {
-              if (closed || !recvMeta) return;
+              if (closed || !recvMeta || !recvBundle || !recvHasher) return;
               try {
                 const { index, payload } = unpackFrame(buf);
                 if (index !== recvExpected) throw new Error('Chunk sequence mismatch');
-                const plain = recvKey ? await decryptChunk(recvKey, index, payload) : payload;
+                const plain = await decryptChunkV3(recvBundle, index, recvMeta.totalChunks, payload);
+                await recvHasher.update(index, plain);
                 const copy = new Uint8Array(plain.byteLength);
                 copy.set(plain);
                 recvChunks.push(copy);
@@ -1157,7 +1370,7 @@
                 if (recvExpected % Math.max(1, Math.floor(ACK_WINDOW / 2)) === 0 || recvExpected === recvMeta.totalChunks) {
                   if (dc.readyState === 'open') dc.send(JSON.stringify({ type: 'chunk_ack', upToIndex: index }));
                 }
-                if (recvEof && recvExpected >= recvMeta.totalChunks) { completed = true; finalizeReceive(); }
+                if (recvEof && recvExpected >= recvMeta.totalChunks) { completed = true; await finalizeReceive(); }
               } catch {
                 teardownActive(false); recvChunks.length = 0;
                 $('errorMsg').textContent = tr().errDecrypt; showView('errorView');
@@ -1213,14 +1426,17 @@
       $('connectBtn').addEventListener('click', () => startReceive($('receiveCodeInput').value));
       $('unlockSubmitBtn').addEventListener('click', async () => {
         const pw = $('unlockPasswordInput').value.trim();
-        const key = recvMeta?.e2ee ? await unlockE2EE(pw, recvMeta.e2ee) : null;
-        if (!key) { $('unlockErr').textContent = tr().errWrongPw; $('unlockErr').classList.remove('hidden'); return; }
-        recvKey = key;
-        $('streamHeading').textContent = tr().receiving;
-        $('streamFileName').textContent = recvMeta.name;
-        updateProgress(0, recvMeta.size, 0, recvMeta.totalChunks, 0);
-        showView('streamingView');
-        if (activeDc && activeDc.readyState === 'open') activeDc.send(JSON.stringify({ type: 'ready' }));
+        const pwBits = recvWireMeta?.e2ee ? await unlockE2EEBits(pw, recvWireMeta.e2ee) : null;
+        if (!pwBits) { $('unlockErr').textContent = tr().errWrongPw; $('unlockErr').classList.remove('hidden'); return; }
+        try {
+          $('streamHeading').textContent = tr().receiving;
+          $('streamFileName').textContent = 'E2EE · ECDH P-384 · AES-256-GCM';
+          updateProgress(0, 0, 0, 0, 0);
+          showView('streamingView');
+          await sendReceiverReady(pwBits);
+        } finally {
+          wipeBytes(pwBits);
+        }
       });
 
       applyLocale();

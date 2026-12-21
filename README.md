@@ -2,18 +2,20 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-teal.svg)](./LICENSE)
 
-**Tiếng Việt:** Ứng dụng web mã nguồn mở truyền file và văn bản **trực tiếp giữa hai thiết bị (WebRTC P2P)** qua mã 12 chữ số hoặc mã QR. Chạy được ngay trên **Vercel** với kiến trúc không database, không lưu file, tích hợp sẵn API `/api/ice` hỗ trợ **TURN vượt Symmetric NAT / tường lửa doanh nghiệp** và mã hóa đầu-cuối **ECDH P-256 + AES-256-GCM**.
+**Tiếng Việt:** Ứng dụng web mã nguồn mở truyền file và văn bản **trực tiếp giữa hai thiết bị (WebRTC P2P)** qua mã 12 chữ số hoặc mã QR. Chạy được ngay trên **Vercel** với kiến trúc không database, không lưu file, tích hợp sẵn API `/api/ice` hỗ trợ **TURN vượt Symmetric NAT / tường lửa doanh nghiệp** và mã hóa đầu-cuối cấp độ cao **E2EE v3 (ECDH P-384 + HKDF-SHA-384 + AES-256-GCM + PBKDF2-SHA-512 600.000 vòng)**.
 
-**English:** Open-source web app for streaming files and text **directly device-to-device (WebRTC P2P)** via a 12-digit code or QR scan. Deploys straight to **Vercel** with zero database, zero server file storage, built-in `/api/ice` ephemeral **TURN relay support for Symmetric NAT / strict corporate firewalls**, and **ECDH P-256 + AES-256-GCM** end-to-end encryption.
+**English:** Open-source web app for streaming files and text **directly device-to-device (WebRTC P2P)** via a 12-digit code or QR scan. Deploys straight to **Vercel** with zero database, zero server file storage, built-in `/api/ice` ephemeral **TURN relay support for Symmetric NAT / strict corporate firewalls**, and **E2EE v3 (ECDH P-384 + HKDF-SHA-384 + AES-256-GCM + PBKDF2-SHA-512 600k)** end-to-end encryption.
 
 ---
 
-## Kiến trúc & Bảo mật / Architecture & Security
+## Kiến trúc & Bảo mật (E2EE v3) / Architecture & Security
 
-- **Truyền thẳng thiết bị-tới-thiết bị (WebRTC P2P DataChannel):** Toàn bộ byte của file và văn bản đi thẳng giữa hai trình duyệt qua kênh DTLS của WebRTC — không lưu ổ cứng hay cơ sở dữ liệu.
-- **Kéo giãn khóa mã phòng (`PBKDF2-SHA256`, 100.000 vòng lặp):** Thay vì băm SHA-256 đơn thuần, mã 12 chữ số (~40 bit entropy) được kéo giãn qua `100.000` vòng `PBKDF2-HMAC-SHA256` trước khi tạo `info_hash` 20 ký tự, làm chậm 100.000× nỗ lực dò mã ngoại tuyến trên public tracker.
-- **Mã hóa đầu-cuối mặc định (Mandatory Ephemeral ECDH P-256 + HKDF-SHA256):** Mọi phiên truyền (kể cả không đặt mật khẩu) đều tạo cặp khóa `ECDH P-256` tạm thời để mã hóa từng mảnh `63 KB` bằng `AES-256-GCM` + `AAD` chống tráo/sửa mảnh (Perfect Forward Secrecy).
-- **Bảo vệ tệp nhạy cảm bằng mật khẩu + Chứng thực Zero-Knowledge phía máy gửi:** Khi đặt mật khẩu (có nút tạo mật khẩu mạnh 16 ký tự ~96-bit entropy), khóa phiên kết hợp cả `PBKDF2-SHA256` (210.000 vòng) lẫn `ECDH P-256`. Máy nhận phải chứng minh biết mật khẩu qua `authChallenge` trước khi máy gửi phát đi bất kỳ byte dữ liệu mã hóa nào (chống thu gom ciphertext). **Khuyên dùng bật mật khẩu cho mọi tệp nhạy cảm.**
+- **Truyền thẳng thiết bị-tới-thiết bị (WebRTC P2P DataChannel):** Toàn bộ byte của file và văn bản đi thẳng giữa hai trình duyệt qua kênh DTLS của WebRTC — không lưu ổ cứng hay cơ sở dữ liệu. Giao diện giữ nguyên hai chế độ đơn giản: **Không mật khẩu** và **Đặt mật khẩu**.
+- **Kéo giãn khóa mã phòng (`PBKDF2-SHA256`, 150.000 vòng lặp):** Mã 12 chữ số (~40 bit entropy) được kéo giãn `150.000` vòng `PBKDF2-HMAC-SHA256` trước khi tạo `info_hash` 20 ký tự, làm chậm nỗ lực dò mã ngoại tuyến trên public tracker.
+- **ECDH P-384 tạm thời + HKDF-SHA-384 gắn toàn bộ transcript bắt tay (Mặc định cho mọi phiên):** Cả chế độ không mật khẩu lẫn có mật khẩu đều sinh cặp khóa `ECDH P-384` (192-bit CNSA/Suite-B) tạm thời cho mỗi phiên (Perfect Forward Secrecy). Toàn bộ dữ liệu bắt tay được băm `SHA-384` làm salt cho `HKDF-SHA-384` để tách 3 khóa độc lập (`chunkKey`, `metaKey`, `authKey`) cùng `baseIv` 96-bit, chống tấn công xen giữa (MITM) và đánh tráo tham số.
+- **Mật khẩu chuẩn OWASP (`PBKDF2-HMAC-SHA-512`, 600.000 vòng + 256-bit salt) & Chứng thực hai chiều (`HMAC-SHA-384`):** Khi bật mật khẩu (có nút tạo mật khẩu mạnh 16 ký tự ~96-bit entropy), khóa phiên kết hợp `ECDH P-384` và `PBKDF2-SHA-512`. Máy nhận phải chứng minh biết mật khẩu qua `HMAC-SHA-384` trước khi máy gửi tiết lộ metadata hay phát đi bất kỳ byte dữ liệu nào (giới hạn tối đa 3 lần thử sai).
+- **Ẩn hoàn toàn Metadata (`meta_sealed`):** Tên tệp thật, kích thước thật và định dạng MIME luôn được mã hóa riêng bằng `AES-256-GCM` (`metaKey` + transcript AAD) và chỉ giải mã sau khi xác thực xong — không lộ tên tệp qua relay hay trên màn hình nhập mật khẩu.
+- **Chống cắt xén & Toàn vẹn toàn tệp (`XOR Counter IV` + `AAD` + Rolling `SHA-384` EOF Seal):** Mỗi mảnh `63 KB` dùng IV kiểu TLS 1.3 (`baseIv XOR chunkIndex`), AAD gắn chặt `(chunkIndex, totalChunks, isFinal, transcriptHash)` chống sắp xếp lại/cắt cụt mảnh, kèm dấu niêm phong `SHA-384` cuốn chiếu toàn luồng ở cuối phiên và chủ động xóa sạch bộ đệm khóa (`wipeBytes`) ngay khi xong hoặc hủy.
 - **Vượt Symmetric NAT & tường lửa doanh nghiệp (`/api/ice` TURN):** Endpoint serverless `/api/ice` tự động cấp thông tin TURN tạm thời từ biến môi trường server-side (`Cloudflare Calls TURN`, `Metered TURN`, hoặc `Coturn` tự host) mà không bao giờ lộ API token xuống trình duyệt.
 
 ---

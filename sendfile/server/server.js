@@ -98,7 +98,7 @@ function validateMeta(meta, hasPassword) {
       typeof e2ee.verifier !== 'string' ||
       typeof e2ee.iterations !== 'number' ||
       e2ee.iterations < 100_000 ||
-      e2ee.iterations > 1_000_000
+      e2ee.iterations > 2_000_000
     ) {
       return false;
     }
@@ -429,7 +429,25 @@ wss.on('connection', (ws, req) => {
         if (!session || session.receiverWS !== ws) return;
         session.state = 'streaming';
         session.lastActivityAt = Date.now();
-        sendJson(session.senderWS, { type: 'ready' });
+        const readyPayload = { type: 'ready' };
+        if (typeof msg.ecdhPub === 'string' && msg.ecdhPub.length <= 512) readyPayload.ecdhPub = msg.ecdhPub;
+        if (typeof msg.proof === 'string' && msg.proof.length <= 512) readyPayload.proof = msg.proof;
+        sendJson(session.senderWS, readyPayload);
+        break;
+      }
+
+      case 'meta_sealed': {
+        if (!client.code || client.role !== 'sender') return;
+        const session = sessions.get(client.code);
+        if (!session || session.senderWS !== ws || !session.receiverWS) return;
+        if (typeof msg.sealedMeta !== 'string' || msg.sealedMeta.length > 16 * 1024) return;
+        if (typeof msg.serverProof !== 'string' || msg.serverProof.length > 512) return;
+        session.lastActivityAt = Date.now();
+        sendJson(session.receiverWS, {
+          type: 'meta_sealed',
+          sealedMeta: msg.sealedMeta,
+          serverProof: msg.serverProof,
+        });
         break;
       }
 
@@ -448,7 +466,11 @@ wss.on('connection', (ws, req) => {
         const session = sessions.get(client.code);
         if (!session || session.senderWS !== ws || !session.receiverWS) return;
         session.lastActivityAt = Date.now();
-        sendJson(session.receiverWS, { type: 'eof' });
+        const eofPayload = { type: 'eof' };
+        if (typeof msg.integritySeal === 'string' && msg.integritySeal.length <= 2048) {
+          eofPayload.integritySeal = msg.integritySeal;
+        }
+        sendJson(session.receiverWS, eofPayload);
         break;
       }
 

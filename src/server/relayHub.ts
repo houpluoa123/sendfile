@@ -116,7 +116,7 @@ function validateMeta(meta: unknown, hasPassword: boolean): meta is TransferMeta
       typeof e2ee.verifier !== 'string' ||
       typeof e2ee.iterations !== 'number' ||
       e2ee.iterations < 100_000 ||
-      e2ee.iterations > 1_000_000
+      e2ee.iterations > 2_000_000
     ) {
       return false;
     }
@@ -382,12 +382,16 @@ export class ZeroStorageRelayHub {
         this.onReady(ws, meta, msg);
         return;
 
+      case 'meta_sealed':
+        this.onMetaSealed(ws, meta, msg);
+        return;
+
       case 'chunk_ack':
         this.onChunkAck(ws, meta, msg);
         return;
 
       case 'eof':
-        this.onEof(ws, meta);
+        this.onEof(ws, meta, msg);
         return;
 
       case 'complete_ack':
@@ -551,6 +555,26 @@ export class ZeroStorageRelayHub {
     safeSendJson(session.senderWS, out);
   }
 
+  private onMetaSealed(
+    ws: WebSocket,
+    meta: SocketMeta,
+    msg: Extract<ClientMessage, { type: 'meta_sealed' }>
+  ): void {
+    if (!meta.code || meta.role !== 'sender') return;
+    const session = this.sessions.get(meta.code);
+    if (!session || session.senderWS !== ws || !session.receiverWS) return;
+    if (typeof msg.sealedMeta !== 'string' || msg.sealedMeta.length > 8192) return;
+    session.lastActivityAt = Date.now();
+    const out: Extract<ServerMessage, { type: 'meta_sealed' }> = {
+      type: 'meta_sealed',
+      sealedMeta: msg.sealedMeta,
+    };
+    if (typeof msg.serverProof === 'string' && msg.serverProof.length <= 256) {
+      out.serverProof = msg.serverProof;
+    }
+    safeSendJson(session.receiverWS, out);
+  }
+
   private onChunkAck(
     ws: WebSocket,
     meta: SocketMeta,
@@ -564,12 +588,20 @@ export class ZeroStorageRelayHub {
     safeSendJson(session.senderWS, { type: 'chunk_ack', upToIndex: msg.upToIndex });
   }
 
-  private onEof(ws: WebSocket, meta: SocketMeta): void {
+  private onEof(
+    ws: WebSocket,
+    meta: SocketMeta,
+    msg: Extract<ClientMessage, { type: 'eof' }>
+  ): void {
     if (!meta.code || meta.role !== 'sender') return;
     const session = this.sessions.get(meta.code);
     if (!session || session.senderWS !== ws || !session.receiverWS) return;
     session.lastActivityAt = Date.now();
-    safeSendJson(session.receiverWS, { type: 'eof' });
+    const out: Extract<ServerMessage, { type: 'eof' }> = { type: 'eof' };
+    if (typeof msg.integritySeal === 'string' && msg.integritySeal.length <= 1024) {
+      out.integritySeal = msg.integritySeal;
+    }
+    safeSendJson(session.receiverWS, out);
   }
 
   private onCompleteAck(ws: WebSocket, meta: SocketMeta): void {

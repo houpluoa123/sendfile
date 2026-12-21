@@ -119,6 +119,17 @@ export function ReceivePanel({ t, initialCode = '' }: ReceivePanelProps) {
             void handle.unlockAndStart();
           }
         },
+        onMetaDecrypted: (realMeta) => {
+          setMeta(realMeta);
+          setProgress({
+            bytesTransferred: 0,
+            totalBytes: realMeta.size,
+            chunksDone: 0,
+            totalChunks: realMeta.totalChunks,
+            percent: 0,
+            speedBytesPerSec: 0,
+          });
+        },
         onProgress: (p) => {
           setPhase('streaming');
           setProgress(p);
@@ -287,13 +298,21 @@ export function ReceivePanel({ t, initialCode = '' }: ReceivePanelProps) {
         </div>
 
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums border-y border-slate-200 dark:border-slate-800 py-3">
-          <span className="font-sans font-medium text-slate-800 dark:text-slate-200">
-            {meta.name}
-          </span>
-          <span aria-hidden="true">·</span>
-          <span>{formatBytes(meta.size)}</span>
-          <span aria-hidden="true">·</span>
-          <span className="font-sans text-teal-700 dark:text-teal-400">{t.encryptedLabel}</span>
+          {meta.protocolVersion === 3 ? (
+            <span className="font-sans font-medium text-teal-700 dark:text-teal-400">
+              {t.encryptedLabel}
+            </span>
+          ) : (
+            <>
+              <span className="font-sans font-medium text-slate-800 dark:text-slate-200">
+                {meta.name}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>{formatBytes(meta.size)}</span>
+              <span aria-hidden="true">·</span>
+              <span className="font-sans text-teal-700 dark:text-teal-400">{t.encryptedLabel}</span>
+            </>
+          )}
         </div>
 
         <div className="space-y-2 max-w-md">

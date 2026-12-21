@@ -8,11 +8,12 @@
 
 ---
 
-## Kiến trúc & Bảo mật / Architecture & Security
+## Kiến trúc & Bảo mật (E2EE v3) / Architecture & Security
 
-- **Direct WebRTC P2P DataChannel:** File và văn bản chạy trực tiếp giữa hai trình duyệt qua kênh mã hóa DTLS (`63 KB/mảnh`), không lưu ổ cứng hay database.
-- **PBKDF2 100k Room Hash:** Mã 12 chữ số (~40 bit entropy) được kéo giãn `100.000` vòng `PBKDF2-HMAC-SHA256` trước khi tạo `info_hash` 20 ký tự trên public signaling tracker.
-- **Client-side E2EE (AES-256-GCM + PBKDF2 210k):** Khuyên dùng bật mật khẩu cho mọi tệp nhạy cảm để bảo vệ dữ liệu trước rủi ro dò mã 12 số hoặc mạng không tin cậy.
+- **Direct WebRTC P2P DataChannel:** File và văn bản chạy trực tiếp giữa hai trình duyệt qua kênh mã hóa DTLS (`63 KB/mảnh`), không lưu ổ cứng hay database. Giữ đúng hai lựa chọn tối giản: **Không mật khẩu** và **Đặt mật khẩu**.
+- **PBKDF2 150k Room Hash:** Mã 12 chữ số (~40 bit entropy) được kéo giãn `150.000` vòng `PBKDF2-HMAC-SHA256` trước khi tạo `info_hash` 20 ký tự trên public signaling tracker.
+- **ECDH P-384 + HKDF-SHA-384 + AES-256-GCM (Mọi phiên):** Cả gửi không mật khẩu lẫn có mật khẩu đều dùng `ECDH P-384` tạm thời gắn chặt transcript `SHA-384`, tách khóa `chunkKey`/`metaKey`/`authKey`, mã hóa ẩn hoàn toàn tên/kích thước tệp (`meta_sealed`), chứng thực hai chiều `HMAC-SHA-384`, chống cắt xén bằng `XOR Counter IV + AAD` và dấu niêm phong toàn tệp rolling `SHA-384`.
+- **Mật khẩu chuẩn OWASP (`PBKDF2-HMAC-SHA-512`, 600.000 vòng + 256-bit salt):** Bảo vệ tối đa tệp nhạy cảm trước rủi ro dò mã 12 số hoặc mạng không tin cậy; xóa sạch khóa trong RAM sau phiên.
 - **Hỗ trợ TURN vượt Symmetric NAT (`/api/ice`):** Tự động lấy cấu hình STUN/TURN từ biến môi trường server-side (`TURN_URLS`, `TURN_USERNAME`, `TURN_CREDENTIAL`, hoặc Cloudflare Calls / Metered trên bản Vercel gốc).
 
 ---

@@ -6,30 +6,42 @@ export const MAX_WS_PAYLOAD = 256 * 1024; // 256KB hard cap per WS message
 export type TransferKind = 'file' | 'text';
 
 export interface E2EEHandshake {
-  salt: string; // Base64 16-byte PBKDF2 salt
-  iterations: number; // PBKDF2 iteration count (210000)
+  salt: string; // Base64 32-byte PBKDF2-SHA512 salt (or 16-byte legacy)
+  iterations: number; // PBKDF2 iteration count (600000)
+  hash?: 'SHA-256' | 'SHA-512'; // Explicit KDF hash algorithm
   verifyIv: string; // Base64 12-byte AES-GCM IV for password verification token
   verifier: string; // Base64 AES-GCM ciphertext of verification sentinel
+}
+
+export interface SecretMetaPayload {
+  kind: TransferKind;
+  name: string;
+  size: number;
+  mimeType: string;
+  totalChunks: number;
+  chunkSize: number;
 }
 
 export interface TransferMeta {
   kind: TransferKind;
   name: string;
-  size: number; // Unencrypted original byte length
+  size: number; // Unencrypted original byte length (0 in opaque relay header)
   mimeType: string;
   totalChunks: number;
   chunkSize: number;
   e2ee?: E2EEHandshake;
-  ecdhPub?: string; // Base64 raw P-256 ephemeral public key for forward secrecy
-  authChallenge?: string; // Base64 16-byte random challenge verified by sender before streaming
+  ecdhPub?: string; // Base64 raw P-384 ephemeral public key (97 bytes) for 192-bit forward secrecy
+  authChallenge?: string; // Base64 32-byte random challenge bound into transcript & HMAC-SHA-384 proof
+  protocolVersion?: number; // 3 = E2EE v3 (P-384 + PBKDF2-SHA512 + HKDF-SHA384 + encrypted metadata)
 }
 
 export type ClientMessage =
   | { type: 'register'; code: string; hasPassword: boolean; meta: TransferMeta }
   | { type: 'join'; code: string }
   | { type: 'ready'; ecdhPub?: string; proof?: string }
+  | { type: 'meta_sealed'; sealedMeta: string; serverProof?: string }
   | { type: 'chunk_ack'; upToIndex: number }
-  | { type: 'eof' }
+  | { type: 'eof'; integritySeal?: string }
   | { type: 'complete_ack' }
   | { type: 'cancel'; reason?: string }
   | { type: 'ping' };
@@ -40,8 +52,9 @@ export type ServerMessage =
   | { type: 'peer_joined' }
   | { type: 'session_info'; code: string; hasPassword: boolean; meta: TransferMeta }
   | { type: 'ready'; ecdhPub?: string; proof?: string }
+  | { type: 'meta_sealed'; sealedMeta: string; serverProof?: string }
   | { type: 'chunk_ack'; upToIndex: number }
-  | { type: 'eof' }
+  | { type: 'eof'; integritySeal?: string }
   | { type: 'complete_ack' }
   | { type: 'peer_disconnected'; reason: string }
   | { type: 'error'; code: string; message: string }
